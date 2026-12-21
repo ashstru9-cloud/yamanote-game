@@ -1,4 +1,4 @@
-const V='gate-v1',F=['./','index.html','manifest.json','icon.png'];
+const V='gate-v2',F=['./','index.html','manifest.json','icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(F.map(u=>fetch(u,{cache:'reload'}).then(r=>c.put(u,r))))));self.skipWaiting()});
 // 只删自己的旧版本，不碰 2048
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('gate-')&&x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
