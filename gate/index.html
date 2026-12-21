@@ -20,19 +20,35 @@ canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
 .ov.show{display:flex}
 .ov h1{margin:0;font-size:36px}
 .ov p{margin:0;font-size:16px;opacity:.9;line-height:1.7}
+.btn2{background:rgba(255,255,255,.14);color:#fff;border:1px solid rgba(255,255,255,.35);border-radius:14px;font-size:18px;font-weight:700;padding:11px 0;width:min(260px,70vw);font-family:inherit}
+#bP{position:fixed;z-index:4;left:12px;top:calc(env(safe-area-inset-top) + 40px);width:46px;height:46px;border-radius:23px;border:2px solid rgba(255,255,255,.5);background:rgba(0,0,0,.45);color:#fff;font-size:17px;font-weight:900;display:none;font-family:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;width:min(320px,86vw);font-size:17px;font-weight:600;min-height:44px}
+.tg{min-width:76px;border-radius:20px;border:0;padding:8px 0;font-size:16px;font-weight:800;font-family:inherit}
+.tg.on{background:#3fbf6a;color:#fff}.tg.off{background:#555;color:#ccc}
+input[type=range]{width:150px;accent-color:#ffb22e}
+.ov .btn{width:min(260px,70vw)}
 .btn{background:#ffb22e;color:#222;border:0;border-radius:14px;font-size:21px;font-weight:800;padding:14px 38px;font-family:inherit}
 </style>
 </head>
 <body>
 <canvas id="c"></canvas>
 <div id="hud"><span id="lv">第 1 关</span><span id="coin">金币 0</span></div>
-<div id="ver">v3</div>
-<div class="ov show" id="ovStart"><h1>数字门</h1><p>手指左右滑，移动小队<br>自动开枪，打门能把数字变大<br>打碎箱子换新枪，最后打 Boss</p><button class="btn" id="bStart">点击开始</button></div>
-<div class="ov" id="ovPause"><h1>暂停</h1><button class="btn" id="bResume">继续</button></div>
+<div id="ver">v4</div>
+<button id="bP">II</button>
+<div class="ov show" id="ovStart"><h1>数字门</h1><p>手指左右滑，移动小队<br>自动开枪，打门能把数字变大<br>打碎箱子换新枪，最后打 Boss</p><button class="btn" id="bStart">点击开始</button><button class="btn2" id="bSet0">设置</button></div>
+<div class="ov" id="ovPause"><h1>暂停</h1><button class="btn" id="bResume">继续</button><button class="btn2" id="bSet1">设置</button><button class="btn2" id="bRestart">重新开始这一关</button><button class="btn2" id="bHome">回主页</button></div>
+<div class="ov" id="ovSet"><h1>设置</h1>
+<div class="row"><span>声音</span><button class="tg" id="tSound"></button></div>
+<div class="row"><span>音量</span><input type="range" id="rVol" min="0" max="1" step="0.05"></div>
+<div class="row"><span>滑动灵敏度</span><input type="range" id="rSens" min="0.6" max="2.6" step="0.1"></div>
+<div class="row"><span>伤害数字</span><button class="tg" id="tNums"></button></div>
+<div class="row"><span>省电模式</span><button class="tg" id="tEco"></button></div>
+<p style="font-size:13px;opacity:.65">省电模式：特效变少，画面每秒 30 帧，手机不容易发烫</p>
+<button class="btn" id="bBack">返回</button></div>
 <div class="ov" id="ovEnd"><h1 id="endT"></h1><p id="endP"></p><button class="btn" id="bAgain">再来一次</button></div>
 <script>
 'use strict';
-const VER='v3';
+const VER='v4';
 // ===== 画面 / 透视 =====
 const cv=document.getElementById('c'),cx=cv.getContext('2d');
 const D0=6,HALF=4,SPAWN=50,RUN=7,START_N=5,MAXN=999,STEP=1/60,BS=46,LEVEL_LEN=230;
@@ -45,6 +61,9 @@ function py(z,y=0){return HZ+(CH-y)*sc(z)}
 // ===== 存档 =====
 let save={coins:0};
 try{const s=JSON.parse(localStorage.getItem('gateSave'));if(s&&typeof s.coins==='number'&&isFinite(s.coins))save=s}catch(e){}
+let cfg={sound:1,vol:0.5,sens:1.4,nums:1,eco:0};
+try{const c=JSON.parse(localStorage.getItem('gateCfg'));if(c&&typeof c==='object')for(const k in cfg)if(typeof c[k]==='number'&&isFinite(c[k]))cfg[k]=c[k]}catch(e){}
+function saveCfg(){try{localStorage.setItem('gateCfg',JSON.stringify(cfg))}catch(e){}}
 function doSave(){try{localStorage.setItem('gateSave',JSON.stringify(save))}catch(e){}}
 
 // ===== 枪 / 僵尸种类 / 关卡 =====
@@ -161,10 +180,10 @@ function step(dt){
   for(let i=st.nums.length-1;i>=0;i--){const n=st.nums[i];n.t+=dt;n.z-=mv;if(n.t>0.7)rm(st.nums,i)}
   st.msgT=Math.max(0,st.msgT-dt);st.shake=Math.max(0,st.shake-dt);
 }
-function part(x,z,col,sp,life){if(st.parts.length>260)return;st.parts.push({x,z,y:0.6,vx:(Math.random()*2-1)*sp,vz:(Math.random()*2-1)*sp,vy:Math.random()*4*Math.min(1,sp),life:life||0.5+Math.random()*0.3,col})}
+function part(x,z,col,sp,life){if(st.parts.length>(cfg.eco?80:260))return;st.parts.push({x,z,y:0.6,vx:(Math.random()*2-1)*sp,vz:(Math.random()*2-1)*sp,vy:Math.random()*4*Math.min(1,sp),life:life||0.5+Math.random()*0.3,col})}
 function killZ(j){const q=st.zs[j],T=ZT[q.t];flushNum(q,q.x,q.z,T.h+0.2,'#fff',1);
   st.dead.push({x:q.x,z:q.z,t:0,img:SPR.z[q.t][q.k][0],h:T.h,dir:Math.random()<.5?-1:1});
-  if(st.decals.length<50)st.decals.push({x:q.x,z:q.z,r:0.25+Math.random()*0.25*(q.t==='t'?2:1),a:Math.random()*3});
+  if(!cfg.eco&&st.decals.length<50)st.decals.push({x:q.x,z:q.z,r:0.25+Math.random()*0.25*(q.t==='t'?2:1),a:Math.random()*3});
   for(let k=0;k<6;k++)part(q.x,q.z,'#7a1d1d',1.5);
   const c=q.t==='t'?5:1;rm(st.zs,j);st.runCoins+=c;save.coins+=c;sfx.kill();
   if(c>1&&st.nums.length<70)st.nums.push({x:q.x,z:q.z,y:T.h+0.6,t:0,s:'+'+c+' 金币',c:'#ffd34d'})}
@@ -348,7 +367,7 @@ function draw(){
     const m=((k*7919)%11+11)%11;
     if(m===2)L.push([z+1.5,5,{x:-(HALF+1.9),z:z+1.5,img:SPR.car,h:1.5}]);
     if(m===5)L.push([z+1,5,{x:HALF+1.7,z:z+1,img:SPR.bar,h:0.8}]);
-    if(m===7||m===9)L.push([z+2,5,{x:(m===7?-1:1)*(HALF+3+(k%3)),z:z+2,img:SPR.tree,h:3.4}]);}
+    if(!cfg.eco&&(m===7||m===9))L.push([z+2,5,{x:(m===7?-1:1)*(HALF+3+(k%3)),z:z+2,img:SPR.tree,h:3.4}]);}
   for(const q of st.zs)if(q.z<SPAWN+20)L.push([q.z,0,q]);
   for(const d of st.dead)L.push([d.z,6,d]);
   for(const q of st.gates)L.push([q.z,1,q]);
@@ -364,7 +383,7 @@ function draw(){
   for(const b of st.bs){const s=sc(b.z);cx.strokeStyle=b.c;cx.lineWidth=Math.max(1.5,0.07*s);cx.beginPath();cx.moveTo(px(b.x,b.z),py(b.z,0.62));cx.lineTo(px(b.x,b.z-1.1),py(b.z-1.1,0.62));cx.stroke()}
   for(const p of st.parts){const s=sc(p.z);cx.globalAlpha=Math.min(1,p.life*2);cx.fillStyle=p.col;cx.beginPath();cx.arc(px(p.x,p.z),py(p.z,p.y),Math.max(1.5,0.07*s),0,7);cx.fill()}
   cx.globalAlpha=1;cx.globalCompositeOperation='source-over';
-  for(const n of st.nums){const s=sc(n.z),k=n.t/0.7;cx.globalAlpha=1-k*k;txt(n.s,px(n.x,n.z),py(n.z,n.y+k*0.8),Math.max(11,Math.min(26,0.42*s))*(n.t<0.08?1.4:1),n.c)}
+  if(cfg.nums)for(const n of st.nums){const s=sc(n.z),k=n.t/0.7;cx.globalAlpha=1-k*k;txt(n.s,px(n.x,n.z),py(n.z,n.y+k*0.8),Math.max(11,Math.min(26,0.42*s))*(n.t<0.08?1.4:1),n.c)}
   cx.globalAlpha=1;
   // 顶部：关卡进度 / Boss 血量
   const top=hudTop+30,B=st.boss;
@@ -413,7 +432,7 @@ function drawSquad(){
   for(let i=0;i<n;i++){const s=slot(i);ord.push([s[1],s[0],i])}
   ord.sort((a,b)=>b[0]-a[0]);
   for(const o of ord){const z=o[0],x=st.x+o[1],f=(((st.t*8+o[2]*0.37)|0)&3);shadow(x,z,0.2);blit(SPR.sol[playing?f:0],x,z,0.85)}
-  if(st.flash>0){cx.globalCompositeOperation='lighter';for(let i=0;i<Math.min(n,8);i++){const o=ord[(Math.random()*ord.length)|0],z=o[0],s=sc(z),X=px(st.x+o[1]+0.08,z),Y=py(z,0.92);
+  if(st.flash>0&&!cfg.eco){cx.globalCompositeOperation='lighter';for(let i=0;i<Math.min(n,8);i++){const o=ord[(Math.random()*ord.length)|0],z=o[0],s=sc(z),X=px(st.x+o[1]+0.08,z),Y=py(z,0.92);
     const g=cx.createRadialGradient(X,Y,0,X,Y,0.14*s);g.addColorStop(0,'rgba(255,240,180,.95)');g.addColorStop(1,'rgba(255,160,40,0)');cx.fillStyle=g;cx.beginPath();cx.arc(X,Y,0.14*s,0,7);cx.fill()}
     cx.globalCompositeOperation='source-over'}
   const X=px(st.x,0),Y=py(0,2.3),t=String(Math.round(st.show)),k=st.nFx>0?1+st.nFx*0.5:1,fw=Math.max(48,t.length*15+26)*k;
@@ -425,7 +444,7 @@ function drawSquad(){
 // ===== 声音（全部用代码合成）=====
 let ac=null,master=null,nb=null;const last={};
 function audioInit(){
-  if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=0.5;master.connect(ac.destination);
+  if(!ac){try{ac=new(window.AudioContext||window.webkitAudioContext)();master=ac.createGain();master.gain.value=cfg.sound?cfg.vol:0;master.connect(ac.destination);
     nb=ac.createBuffer(1,ac.sampleRate,ac.sampleRate);const d=nb.getChannelData(0);for(let i=0;i<d.length;i++)d[i]=Math.random()*2-1}catch(e){ac=null}}
   if(ac&&ac.state!=='running')ac.resume().catch(()=>{});
 }
@@ -448,24 +467,41 @@ const sfx={
 
 // ===== 操作：只认第一根手指，相对滑动 =====
 let tid=null,lastX=0;
-function moveBy(dx){if(!playing||paused)return;const r=rad();st.x=Math.max(-HALF+r,Math.min(HALF-r,st.x+dx/s0*1.4))}
+function moveBy(dx){if(!playing||paused)return;const r=rad();st.x=Math.max(-HALF+r,Math.min(HALF-r,st.x+dx/s0*cfg.sens))}
 cv.addEventListener('touchstart',e=>{e.preventDefault();audioInit();if(tid!==null)return;const t=e.changedTouches[0];tid=t.identifier;lastX=t.clientX},{passive:false});
 cv.addEventListener('touchmove',e=>{e.preventDefault();for(const t of e.changedTouches)if(t.identifier===tid){moveBy(t.clientX-lastX);lastX=t.clientX}},{passive:false});
 const tEnd=e=>{for(const t of e.changedTouches)if(t.identifier===tid)tid=null};
 cv.addEventListener('touchend',tEnd);cv.addEventListener('touchcancel',tEnd);
 let md=false;cv.addEventListener('mousedown',e=>{md=true;lastX=e.clientX;audioInit()});
 addEventListener('mousemove',e=>{if(md){moveBy(e.clientX-lastX);lastX=e.clientX}});addEventListener('mouseup',()=>md=false);
-document.addEventListener('touchmove',e=>e.preventDefault(),{passive:false});
+document.addEventListener('touchmove',e=>{if(!(e.target&&e.target.tagName==='INPUT'))e.preventDefault()},{passive:false});
 document.addEventListener('gesturestart',e=>e.preventDefault());
 
 // ===== 界面 =====
 function show(id,on){document.getElementById(id).classList.toggle('show',on)}
-function start(){audioInit();newGame();playing=true;paused=false;tid=null;show('ovStart',false);show('ovEnd',false);show('ovPause',false)}
-document.getElementById('bStart').onclick=start;
-document.getElementById('bAgain').onclick=start;
-document.getElementById('bResume').onclick=()=>{audioInit();paused=false;tid=null;show('ovPause',false);lastT=performance.now()};
+const bP=document.getElementById('bP');
+function start(){audioInit();newGame();playing=true;paused=false;tid=null;for(const o of['ovStart','ovEnd','ovPause','ovSet'])show(o,false)}
+function pauseGame(){if(playing&&!paused){paused=true;tid=null;show('ovPause',true)}}
+function resumeGame(){audioInit();paused=false;tid=null;show('ovPause',false);lastT=performance.now()}
+let setFrom='ovStart';
+function openSet(from){setFrom=from;show(from,false);syncSet();show('ovSet',true)}
+function syncSet(){const tg=(id,on)=>{const e=document.getElementById(id);e.textContent=on?'开':'关';e.className='tg '+(on?'on':'off')};
+  tg('tSound',cfg.sound);tg('tNums',cfg.nums);tg('tEco',cfg.eco);document.getElementById('rVol').value=cfg.vol;document.getElementById('rSens').value=cfg.sens;
+  if(master)master.gain.value=cfg.sound?cfg.vol:0}
+const $=id=>document.getElementById(id);
+$('bStart').onclick=start;$('bAgain').onclick=start;
+$('bP').onclick=pauseGame;$('bResume').onclick=resumeGame;
+$('bRestart').onclick=start;
+$('bHome').onclick=()=>{playing=false;paused=false;newGame();show('ovPause',false);show('ovStart',true)};
+$('bSet0').onclick=()=>openSet('ovStart');$('bSet1').onclick=()=>openSet('ovPause');
+$('bBack').onclick=()=>{saveCfg();show('ovSet',false);show(setFrom,true)};
+$('tSound').onclick=()=>{cfg.sound=cfg.sound?0:1;audioInit();syncSet();saveCfg();if(cfg.sound)sfx.good()};
+$('tNums').onclick=()=>{cfg.nums=cfg.nums?0:1;syncSet();saveCfg()};
+$('tEco').onclick=()=>{cfg.eco=cfg.eco?0:1;syncSet();saveCfg()};
+$('rVol').oninput=e=>{cfg.vol=+e.target.value;audioInit();syncSet()};$('rVol').onchange=()=>{saveCfg();sfx.good()};
+$('rSens').oninput=e=>{cfg.sens=+e.target.value;syncSet()};$('rSens').onchange=saveCfg;
 // 切出去、来电话：自动暂停并存档
-document.addEventListener('visibilitychange',()=>{if(document.hidden){doSave();if(playing&&!paused){paused=true;show('ovPause',true)}}});
+document.addEventListener('visibilitychange',()=>{if(document.hidden){doSave();pauseGame()}});
 addEventListener('pagehide',doSave);
 let hudTop=8;
 function measure(){hudTop=parseFloat(getComputedStyle(document.getElementById('hud')).paddingTop)||8}
@@ -479,8 +515,10 @@ function frame(now){
   if(playing&&!paused){acc+=d;let k=0;while(acc>=STEP&&k<8){step(STEP);acc-=STEP;k++}if(k>=8)acc=0;
     saveT+=d;if(saveT>2){saveT=0;doSave()}}
   if(save.coins!==shownCoins){shownCoins=save.coins;coinEl.textContent='金币 '+save.coins}
-  draw();requestAnimationFrame(frame);
+  const pv=playing&&!paused;if(bP.style.display!==(pv?'block':'none'))bP.style.display=pv?'block':'none';
+  skip=!skip;if(!(cfg.eco&&skip))draw();requestAnimationFrame(frame);
 }
+let skip=false;
 resize();measure();buildSprites();newGame();requestAnimationFrame(frame);
 window.__g={get st(){return st},step,start,LV,get playing(){return playing}};
 if('serviceWorker' in navigator)navigator.serviceWorker.register('sw.js').catch(()=>{});
