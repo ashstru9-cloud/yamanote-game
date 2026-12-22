@@ -59,12 +59,12 @@
   <div class="note">没有分数，没有终点。<br>山会一直往下滑。</div>
 </div>
 <div id="paused">已暂停</div>
-<div id="ver">v1</div>
+<div id="ver">v2</div>
 <script>
 "use strict";
-/* 雪线 v1 — 原创纯代码滑雪游戏。无图片/模型/录音文件：
+/* 雪线 v2 — 原创纯代码滑雪游戏。无图片/模型/录音文件：
    山、雪、树、天空、人物、声音全部由代码实时生成。WebGL2。 */
-const VERSION = 1;
+const VERSION = 2;
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2', {antialias:true, alpha:false, depth:true, stencil:false, powerPreference:'high-performance'});
 if (!gl) { document.getElementById('hint').textContent = '这个浏览器不支持 WebGL2，换 Safari 或 Chrome 打开试试'; throw new Error('no webgl2'); }
@@ -543,26 +543,39 @@ const GEO = {
   board:  makeVAO(boardGeo),
 };
 /* 云杉：树干 + 四层锥，锥尖挂雪（顶点色） */
+/* 云杉枝层：带下垂枝裙的环形剖面，不是光锥 */
+function treeLayerGeo(seed){
+  const seg=13, rings=[[0.03,1.0],[0.42,0.66],[0.78,0.34],[1.0,0.05],[0.70,-0.09]];
+  const pos=[],norm=[],idx=[];
+  rings.forEach(([rf,yf],ri)=>{
+    for(let i=0;i<=seg;i++){
+      const th=i/seg*TAU + (hash1(seed+ri*3.7)-0.5)*0.12;
+      const j=0.88+hash1(seed+i*1.37+ri*7.1)*0.26;
+      const r=rf*j, y=yf-(ri>=3?hash1(seed+i*2.11)*0.07:0);
+      pos.push(Math.cos(th)*r, y, Math.sin(th)*r);
+      const n=vNorm([Math.cos(th)*(ri>=3?0.9:0.55), ri>=4?-0.5:0.75, Math.sin(th)*(ri>=3?0.9:0.55)]);
+      norm.push(n[0],n[1],n[2]);
+    }
+  });
+  for(let ri=0;ri<rings.length-1;ri++) for(let i=0;i<seg;i++){
+    const a=ri*(seg+1)+i, b=a+seg+1; idx.push(a,b,a+1, b,b+1,a+1);
+  }
+  return {pos,norm,idx};
+}
 function treeGeo(){
-  const trunk = colored(xformGeo(cylGeo(7), mMul(mTrans(0,0.55,0), mScale(0.09,1.1,0.09))), hex('#4a3527'));
+  const trunk = colored(xformGeo(cylGeo(8,0.5,1), mMul(mTrans(0,0.55,0), mScale(0.11,1.1,0.11))), hex('#4a3527'));
   const parts=[trunk];
   const layers=[[1.02,0.42,1.35],[0.88,1.08,1.3],[0.74,1.72,1.22],[0.58,2.34,1.12],[0.42,2.92,1.0],[0.26,3.44,0.92]];
   layers.forEach(([r,y,h],li)=>{
-    const cone = coneGeo(11);
-    for(let i=0;i<cone.pos.length;i+=3){
-      if (cone.pos[i+1] < 0.5){ /* 枝裙边缘不规则下垂 */
-        const j = 0.86 + hash1(i*0.61+li*7.3)*0.30;
-        cone.pos[i]*=j; cone.pos[i+2]*=j;
-        cone.pos[i+1] -= hash1(i*1.13+li)*0.10;
-      }
-    }
-    const g = xformGeo(cone, mMul(mTrans((hash1(li*3.1)-0.5)*0.07,y,(hash1(li*5.7)-0.5)*0.07), mScale(r,h,r)));
-    const base = hex('#0e2822'), snow = hex('#b9cfe6');
+    const g = xformGeo(treeLayerGeo(li*13.7+2.3),
+      mMul(mTrans((hash1(li*3.1)-0.5)*0.07,y,(hash1(li*5.7)-0.5)*0.07), mScale(r,h,r)));
+    const base = hex('#123129'), dark = hex('#0a1f1a'), snow = hex('#c3d6ec');
     g.col = new Array(g.pos.length);
     for(let i=0;i<g.pos.length;i+=3){
       const t = clamp((g.pos[i+1]-y)/h,0,1);
-      const dust = smooth(0.5,1,t)*0.34 + hash1(i*0.37+li)*0.08;
-      const c = mix3(base, snow, clamp(dust,0,0.8));
+      let c = mix3(dark, base, 0.35+t*0.65);
+      const dust = smooth(0.35,0.95,t)*0.40 + hash1(i*0.37+li)*0.12;
+      c = mix3(c, snow, clamp(dust,0,0.75));
       g.col[i]=c[0]; g.col[i+1]=c[1]; g.col[i+2]=c[2];
     }
     parts.push(g);
@@ -679,7 +692,7 @@ function buildShadow(){
 }
 buildTerrain(); buildShadow();
 /* ---------------- 天光：晨光到夕阳慢慢流动 ----------------
-   一个周期 240 秒：晨光 → 上午 → 午后 → 夕阳 → 回到晨光。
+   一个周期 600 秒：晨光 → 上午 → 午后 → 夕阳 → 回到晨光。
    太阳始终低低地挂在前方，雪雾才会被照亮。 */
 const PALETTES = [
   /* phase, sunAz, sunEl, sunCol, skyCol, horizonCol, fogCol, exposure */
@@ -708,7 +721,7 @@ function environment(camPos, time){
 const P = {
   px:0, dist:0, speed:11, heading:0, lean:0, steer:0,
   airY:0, vy:0, grounded:true, crouch:0, holding:false, holdTime:0,
-  carve:0, touched:false, time:0,
+  carve:0, touched:false, time:0, crashT:0, crashSide:1, graceT:0,
 };
 P.px = centerX(0);
 const input = {id:null, lastX:0, steerTarget:0, keys:{}};
@@ -750,13 +763,13 @@ function hideTitle(){ if (titleHidden) return; titleHidden=true;
 const prevOrigin = {px:P.px, dist:0, gy:rollH(P.px,0)};
 function stepPhysics(dt){
   P.time += dt;
-  if (!phaseHold) phase = (phase + dt/240) % 1;
+  if (!phaseHold) phase = (phase + dt/600) % 1;
   /* 转向：没人碰时自己画 S 弯（吸引画面），碰了听手指的 */
   let steer;
   if (!P.touched) steer = Math.sin(P.time*0.42)*0.85;
   else if (input.keys['arrowleft']||input.keys['a']) steer = -1;
   else if (input.keys['arrowright']||input.keys['d']) steer = 1;
-  else steer = input.steerTarget;
+  else steer = P.crashT>0 ? 0 : input.steerTarget;
   input.steerTarget *= Math.pow(0.12, dt);        /* 松手后转向慢慢回正 */
   P.steer += (steer - P.steer) * Math.min(1, dt*7);
   const turnRate = P.steer * (1.55 - clamp(P.speed,0,30)*0.016) * (P.grounded?1:0.35);
@@ -770,7 +783,7 @@ function stepPhysics(dt){
   const carveScrub = Math.abs(Math.sin(P.heading));
   let acc = 6.4*Math.cos(P.heading) + 3.6*P.crouch*(P.grounded?1:0)
           - 0.0115*P.speed*P.speed - 2.6*carveScrub*carveScrub*(P.grounded?1:0);
-  P.speed = clamp(P.speed + acc*dt, 7, 29);
+  P.speed = clamp(P.speed + acc*dt, P.crashT>0?0:7, 29);
   const vx = Math.sin(P.heading)*P.speed, vs = Math.cos(P.heading)*P.speed;
   P.px += vx*dt; P.dist += vs*dt;
   /* 谷地边缘的雪墙把人 gently 推回来，不撞墙 */
@@ -783,6 +796,21 @@ function stepPhysics(dt){
     if (P.airY <= 0){ P.airY=0; P.grounded=true; burst(90,1); thump(); P.speed*=0.97; }
   }
   P.carve = P.grounded ? clamp(Math.abs(turnRate)*0.75 + carveScrub*0.55, 0, 1.4) : 0;
+  /* 撞树撞石：摔进雪里，停一下，爬起来继续滑 */
+  if (P.crashT>0){ P.crashT-=dt; P.speed=Math.max(1.6,P.speed-dt*7); if (P.crashT<=0) P.graceT=2.0; }
+  else if (P.graceT>0) P.graceT-=dt;
+  else if (P.touched){
+    refreshScatter();
+    const hit=(t,r,h)=>Math.abs(t.s-P.dist)<r && Math.abs(t.x-P.px)<r && P.airY<h;
+    let crashed=null;
+    for(const t of trees) if (hit(t,0.62*t.sc+0.3,2.3*t.sc)){ crashed=t; break; }
+    if (!crashed) for(const t of rocks) if (hit(t,0.78*t.sc+0.2,0.95*t.sc*t.flat+0.25)){ crashed=t; break; }
+    if (crashed){
+      P.crashT=1.25; P.crashSide=Math.sign(P.px-crashed.x)||1;
+      P.speed=Math.min(P.speed,3.4); P.heading*=0.3; P.px += P.crashSide*0.55; P.crouch=0; P.grounded=true; P.airY=0; P.vy=0;
+      burst(170,1.5); thump();
+    }
+  }
   /* 世界相对玩家的位移，粒子跟着挪 */
   const gy = -SLOPE*P.dist + rollH(P.px,P.dist);
   const shift = [-(P.px-prevOrigin.px), -(gy-prevOrigin.gy), (P.dist-prevOrigin.dist)];
@@ -798,26 +826,30 @@ function refreshScatter(){
   lastChunk = chunk;
   trees=[]; rocks=[];
   const q=QUALITY[cfg.q];
-  const s0=P.dist-24, s1=P.dist+245;
-  for(let s=s0; s<s1; s+=3.1){
-    const cx=centerX(s);
+  /* 按绝对路段编号生成：同一棵树永远在同一个位置，不随刷新跳动 */
+  const k0=Math.floor((P.dist-24)/3.1), k1=Math.ceil((P.dist+245)/3.1);
+  for(let k=k0; k<=k1; k++){
+    const s=k*3.1, cx=centerX(s);
     for(const side of [-1,1]){
-      const h1=hash1(Math.floor(s*2.7)*3.1+side*17.3);
+      const h1=hash1(k*3.17+side*17.3);
       if (h1 < 0.34) continue;                       /* 疏密有致 */
-      const off = 9.6 + Math.pow(hash1(s*1.31+side*7.7),1.4)*30;
-      const x = cx + side*off + (hash1(s*2.9+side)-0.5)*3;
-      const sc = 1.25 + hash1(s*4.3+side*3)*1.9;
-      trees.push({x, s:s+(hash1(s*5.1)-0.5)*2.4, sc, rot:hash1(s*6.7)*TAU, tint:hash1(s*8.3)});
+      const near = hash1(k*1.71+side*4.9) < 0.20;    /* 两成树长到雪道边，要绕 */
+      const off = near ? 5.4 + hash1(k*1.31+side*7.7)*3.6
+                       : 9.6 + Math.pow(hash1(k*1.31+side*7.7),1.4)*30;
+      const x = cx + side*off + (hash1(k*2.9+side)-0.5)*3;
+      const sc = 1.25 + hash1(k*4.3+side*3)*1.9;
+      trees.push({x, s:s+(hash1(k*5.1+side)-0.5)*2.4, sc, rot:hash1(k*6.7+side)*TAU, tint:hash1(k*8.3+side)});
       if (trees.length >= q.trees) break;
     }
     if (trees.length >= q.trees) break;
   }
-  for(let s=s0+6; s<s1; s+=17){
-    const h=hash1(Math.floor(s)*1.93);
+  const r0=Math.floor((P.dist-24)/17), r1=Math.ceil((P.dist+245)/17);
+  for(let k=r0; k<=r1; k++){
+    const s=k*17+6, h=hash1(k*1.93);
     if (h<0.45) continue;
     const side=h<0.72?-1:1;
-    rocks.push({x:centerX(s)+side*(6.5+hash1(s*3.3)*16), s, sc:0.5+hash1(s*7.1)*1.5,
-                rot:hash1(s*9.7)*TAU, tint:hash1(s*2.2), flat:0.55+hash1(s*4.9)*0.4});
+    rocks.push({x:centerX(s)+side*(4.4+hash1(k*3.3)*13), s, sc:0.5+hash1(k*7.1)*1.5,
+                rot:hash1(k*9.7)*TAU, tint:hash1(k*2.2), flat:0.55+hash1(k*4.9)*0.4});
   }
 }
 function fillInstances(list, withFlat, camPos){
@@ -833,7 +865,7 @@ function fillInstances(list, withFlat, camPos){
       const dx=rx-(cx-cx*tt), dz=rz-(cz-cz*tt);
       const camD=Math.hypot(rx-cx,rz-cz);
       a[i*4+3]*=smooth(3.5,9.5,camD);
-      if (tt>0.02&&tt<0.98&&Math.hypot(dx,dz)<2.4) a[i*4+3]=0.0001;
+      if (tt>0.02&&tt<0.98) a[i*4+3]*=smooth(1.1,2.7,Math.hypot(dx,dz));
     }
     b[i*4]=t.rot; b[i*4+1]=t.tint; b[i*4+2]=withFlat?t.flat:1; b[i*4+3]=0;
   }
@@ -1076,13 +1108,15 @@ function ballModel(p, rx,ry,rz, basis){
 }
 function riderParts(){
   const {F,S}=boardFrame();
-  const leanA=clamp(P.lean,-1,1)*0.60;
+  const fall = P.crashT>0 ? Math.sin((1-P.crashT/1.25)*Math.PI) : 0;
+  const leanA=clamp(P.lean,-1,1)*0.60 + fall*1.12*P.crashSide;
   const U=[S[0]*Math.sin(leanA), Math.cos(leanA), S[2]*Math.sin(leanA)];
   const Sp=[S[0]*Math.cos(leanA), -Math.sin(leanA), S[2]*Math.cos(leanA)];
   const air=P.airY + (P.grounded?0:0.05);
   const pt=(f,s,u)=>[F[0]*f+Sp[0]*s+U[0]*u, air+F[1]*f+Sp[1]*s+U[1]*u, F[2]*f+Sp[2]*s+U[2]*u];
   const crouch=P.crouch, carveDrop=clamp(P.carve,0,1)*0.07;
-  const hipU=0.84-crouch*0.30-carveDrop;
+  const bob = P.grounded&&P.crashT<=0 ? Math.sin(P.time*(4+P.speed*0.35))*0.014 : 0;
+  const hipU=0.84-crouch*0.30-carveDrop+bob-fall*0.44;
   const hips=pt(-0.02,0.03,hipU);
   const shoulders=pt(0.08+crouch*0.14,-0.03,hipU+0.54-crouch*0.12);
   const headU=hipU+0.88-crouch*0.16;
@@ -1135,7 +1169,7 @@ function riderParts(){
   /* 衣领 */
   add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.11+crouch*0.14,-0.01,hipU+0.63-crouch*0.13)), mScale(0.115,0.115,0.075)), COL.jacketDark);
   /* 手臂：上臂粗前臂细，肩头圆润，连指手套带拇指 */
-  const swing=P.steer*0.16;
+  const swing=P.steer*0.22 + fall*Math.sin(P.time*13)*0.35;
   for(const sgn of [1,-1]){
     const sh=pt(0.08+crouch*0.14+0.25*sgn,-0.03,hipU+0.52-crouch*0.12);
     const el=pt((0.38+swing)*sgn,0.26,hipU+0.34-crouch*0.08);
@@ -1153,7 +1187,7 @@ function riderParts(){
   add(GEO.sphere, ballModel(head,0.135,0.148,0.135,basisFS), COL.skin);
   add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.132,headU-0.015),0.027,0.032,0.027,basisFS), COL.skin);
   add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.15+crouch*0.14,-0.005,headU+0.028)), mScale(0.138,0.138,0.055)), COL.glove);
-  add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.105,headU+0.028),0.108,0.056,0.048,basisFS), hex('#7a3c10'), 0.38);
+  add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.105,headU+0.028),0.12,0.062,0.052,basisFS), hex('#7a3c10'), 0.38);
   const hatC=[head[0]+U[0]*0.055,head[1]+U[1]*0.055,head[2]+U[2]*0.055];
   add(GEO.sphere, ballModel(hatC,0.148,0.125,0.148,basisFS), COL.beanie);
   add(GEO.cyl, mMul(mBasis(F,U,Sp,pt(0.15+crouch*0.14,0,headU+0.075)), mScale(0.15,0.065,0.15)), hex('#d8c9a8'));
@@ -1236,11 +1270,14 @@ function render(dt){
   camHeading += (P.heading-camHeading)*Math.min(1,dt*5.0);
   const cF=[Math.sin(camHeading),0,-Math.cos(camHeading)];
   const cS=[Math.cos(camHeading),0,Math.sin(camHeading)];
-  const back=6.4-P.crouch*0.4, camH=2.55+P.airY*0.35;
-  let camPos=[-cF[0]*back + cS[0]*(1.15-P.lean*0.55), camH, -cF[2]*back + cS[2]*(1.15-P.lean*0.55)];
+  const back=5.7-P.crouch*0.4, camH=2.35+P.airY*0.35;
+  const shake=P.crashT>0.95?(P.crashT-0.95)*0.35:0;
+  let camPos=[-cF[0]*back + cS[0]*(1.05-P.lean*0.55) + Math.sin(P.time*47)*shake,
+              camH + Math.cos(P.time*53)*shake*0.7,
+              -cF[2]*back + cS[2]*(1.05-P.lean*0.55)];
   const camGround=groundY(P.px+camPos[0], P.dist-camPos[2], P.px, P.dist);
   camPos[1]=Math.max(camPos[1], camGround+1.7);
-  const look=[cF[0]*7.5, 1.0+P.airY*0.5, cF[2]*7.5];
+  const look=[cF[0]*6.4, 1.0+P.airY*0.5, cF[2]*6.4];
   const up=vNorm([-cS[0]*P.lean*0.16, 1, -cS[2]*P.lean*0.16]);
   const fov=(62+clamp(P.speed-12,0,17)*0.55)*Math.PI/180;
   const proj=mPersp(fov, canvas.width/canvas.height, 0.1, 1600);
@@ -1249,7 +1286,15 @@ function render(dt){
   const env=environment(camPos, P.time);
   /* 阴影相机 */
   const sunEye=[env.sunDir[0]*95, env.sunDir[1]*95, env.sunDir[2]*95];
-  const shadowVP=mMul(mOrtho(-38,38,-38,38,18,210), mLook(sunEye,[0,0,-10],[0,1,0]));
+  const lightView=mLook(sunEye,[0,0,-10],[0,1,0]);
+  let shadowVP=mMul(mOrtho(-38,38,-38,38,18,210), lightView);
+  { /* 把阴影相机吸附到纹素网格，影子边缘不再抖 */
+    const texel=76/Math.max(shadowSize,1);
+    const lx=lightView[0]*P.px + lightView[8]*(-P.dist);
+    const ly=lightView[1]*P.px + lightView[9]*(-P.dist);
+    const dx=(Math.round(lx/texel)*texel-lx)/38, dy=(Math.round(ly/texel)*texel-ly)/38;
+    shadowVP=mMul(mTrans(dx,dy,0), shadowVP);
+  }
   refreshScatter();
   const rider=riderParts();
   const treeCount=fillInstances(trees,false,camPos);
@@ -1390,10 +1435,9 @@ function frame(now){
   updateAudio(dt);
   /* 帧率不够就先降分辨率，保流畅 */
   fpsAcc+=dt; fpsN++; fpsTimer+=dt;
-  if (fpsTimer>2.5){
+  if (fpsTimer>4){
     const avg=fpsAcc/fpsN;
-    if (avg>0.024 && renderScale>0.72) renderScale=Math.max(0.72,renderScale-0.14);
-    else if (avg<0.014 && renderScale<1) renderScale=Math.min(1,renderScale+0.1);
+    if (avg>0.026 && renderScale>0.7) renderScale=Math.max(0.7,renderScale-0.1);
     fpsAcc=0;fpsN=0;fpsTimer=0;
   }
 }
@@ -1419,7 +1463,8 @@ if (params.has('shot')){
   document.getElementById('hint').style.opacity='0';
 }
 window.__ski={P, simulate, setPhase(p){phase=p;phaseHold=true;}, get phase(){return phase;}, VERSION,
-  counts:()=>({mist:mist.n, grains:grains.n, snow:snowfall.n, track:trackPts.length})};
+  counts:()=>({mist:mist.n, grains:grains.n, snow:snowfall.n, track:trackPts.length}),
+  obstacles:()=>({trees:trees.slice(0,400), rocks:rocks.slice(0,100)})};
 requestAnimationFrame(frame);
 
 /* ---------------- 设置界面 ---------------- */
