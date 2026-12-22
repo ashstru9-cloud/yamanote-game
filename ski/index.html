@@ -59,12 +59,12 @@
   <div class="note">没有分数，没有终点。<br>山会一直往下滑。</div>
 </div>
 <div id="paused">已暂停</div>
-<div id="ver">v7</div>
+<div id="ver">v8</div>
 <script>
 "use strict";
 /* 雪线 v4 — 人物/树/石头为生图素材，地形/天空/雪雾/声音代码生成。
    山、雪、树、天空、人物、声音全部由代码实时生成。WebGL2。 */
-const VERSION = 7;
+const VERSION = 8;
 
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2', {antialias:true, alpha:false, depth:true, stencil:false, powerPreference:'high-performance'});
@@ -508,8 +508,8 @@ function torusGeo(seg=18, tubeSeg=9, R=1, r=0.32){
 }
 /* 单板：圆头圆尾、板头上翘、顶面条纹，全部顶点色。本地坐标 x=板宽 y=上 z=板尾方向 */
 function boardGeo(){
-  const N=22, pos=[],norm=[],col=[],idx=[];
-  const teal=hex('#17657a'), orange=hex('#e8641e'), cream=hex('#e8ddc8'), dark=hex('#0e3d4a');
+  const N=13, pos=[],norm=[],col=[],idx=[];
+  const teal=hex('#1b7f96'), orange=hex('#f07d1a'), cream=hex('#f2e3c2'), dark=hex('#d95f14');
   const prof=t=>{ /* t: -1 板头 .. 1 板尾 */
     const w=0.145*Math.pow(Math.max(0,1-Math.pow(Math.abs(t),3.2)),0.42)+0.012;
     const up=t<-0.72? Math.pow((-t-0.72)/0.28,2)*0.13 : (t>0.8? Math.pow((t-0.8)/0.2,2)*0.055 : 0);
@@ -524,9 +524,9 @@ function boardGeo(){
       pos.push(x,y,p.z);
       const n=vNorm([nms[k][0],nms[k][1], t<-0.72?0.55:0]); norm.push(n[0],n[1],n[2]);
       let c = k<2? teal : dark;
-      if (k<2 && Math.abs(x)<0.05) c=orange;
+      if (k<2 && x>0.015 && x<0.085) c=orange;
       if (k<2 && t<-0.86) c=orange;
-      if (k<2 && Math.abs(Math.abs(t)-0.42)<0.05) c=cream;
+
       col.push(c[0],c[1],c[2]);
     });
   }
@@ -548,14 +548,31 @@ function capsuleGeo(seg=18, rings=13){
     const a=r*(seg+1)+i, b=a+seg+1; idx.push(a,b,a+1, b,b+1,a+1); }
   return {pos,norm,idx};
 }
+/* 平面着色：展开成非索引三角形，每面一个法线 —— 低多边形切面感 */
+function flatGeo(g){
+  const idx=g.idx||Array.from({length:g.pos.length/3},(_,i)=>i);
+  const pos=[],norm=[],col=[];
+  for(let i=0;i<idx.length;i+=3){
+    const a=idx[i]*3,b=idx[i+1]*3,c=idx[i+2]*3;
+    const ux=g.pos[b]-g.pos[a],uy=g.pos[b+1]-g.pos[a+1],uz=g.pos[b+2]-g.pos[a+2];
+    const vx=g.pos[c]-g.pos[a],vy=g.pos[c+1]-g.pos[a+1],vz=g.pos[c+2]-g.pos[a+2];
+    let n=vNorm([uy*vz-uz*vy,uz*vx-ux*vz,ux*vy-uy*vx]);
+    if(!isFinite(n[0])) n=[0,1,0];
+    for(const k of [a,b,c]){
+      pos.push(g.pos[k],g.pos[k+1],g.pos[k+2]); norm.push(n[0],n[1],n[2]);
+      if(g.col) col.push(g.col[k],g.col[k+1],g.col[k+2]); else col.push(1,1,1);
+    }
+  }
+  return {pos,norm,col,idx:null};
+}
 const GEO = {
-  capsule: makeVAO(()=>colored(capsuleGeo(),[1,1,1])),
-  sphere: makeVAO(()=>colored(sphereGeo(20,14),[1,1,1])),
-  cyl:    makeVAO(()=>colored(cylGeo(16),[1,1,1])),
-  taper:  makeVAO(()=>colored(cylGeo(18,0.70,1),[1,1,1])),
-  box:    makeVAO(()=>colored(boxGeo(),[1,1,1])),
-  torus:  makeVAO(()=>colored(torusGeo(),[1,1,1])),
-  board:  makeVAO(boardGeo),
+  capsule: makeVAO(()=>flatGeo(colored(cylGeo(7,0.82,1),[1,1,1]))),   /* 四肢：七棱台 */
+  sphere:  makeVAO(()=>flatGeo(colored(sphereGeo(9,7),[1,1,1]))),
+  cyl:     makeVAO(()=>flatGeo(colored(cylGeo(8),[1,1,1]))),
+  taper:   makeVAO(()=>flatGeo(colored(cylGeo(8,0.68,1),[1,1,1]))),
+  box:     makeVAO(()=>colored(boxGeo(),[1,1,1])),
+  torus:   makeVAO(()=>flatGeo(colored(torusGeo(10,5),[1,1,1]))),
+  board:   makeVAO(()=>flatGeo(boardGeo())),
 };
 /* 云杉：树干 + 四层锥，锥尖挂雪（顶点色） */
 /* 云杉枝层：带下垂枝裙的环形剖面，不是光锥 */
@@ -589,12 +606,12 @@ function treeGeo(variant=1){
   layers.forEach(([r,y,h],li)=>{
     const g = xformGeo(treeLayerGeo(seed0+li*13.7+2.3),
       mMul(mTrans((hash1(seed0+li*3.1)-0.5)*0.07,y,(hash1(seed0+li*5.7)-0.5)*0.07), mScale(r,h,r)));
-    const base = hex('#17402e'), dark = hex('#071a13'), snow = hex('#e2edf9');
+    const base = hex('#123626'), dark = hex('#05140e'), snow = hex('#d7e6f5');
     g.col = new Array(g.pos.length);
     for(let i=0;i<g.pos.length;i+=3){
       const t = clamp((g.pos[i+1]-y)/h,0,1);
       let c = mix3(dark, base, 0.30+t*0.70);
-      const dust = smooth(0.18,0.92,t)*0.66 + hash1(i*0.37+li+seed0)*0.16;
+      const dust = smooth(0.18,0.92,t)*0.34 + hash1(i*0.37+li+seed0)*0.12;
       c = mix3(c, snow, clamp(dust,0,0.88));
       if (g.pos[i+1] < y+0.02) c = mix3(c, dark, 0.75);   /* 枝裙下侧深绿 */
       g.col[i]=c[0]; g.col[i+1]=c[1]; g.col[i+2]=c[2];
@@ -614,10 +631,10 @@ function treeGeo(variant=1){
   });
   return mergeGeos(parts);
 }
-const treeVAOs = [0,1,2].map(v=>makeVAO(()=>treeGeo(v)));
+const treeVAOs = [0,1,2].map(v=>makeVAO(()=>flatGeo(treeGeo(v))));
 /* 石头：压扁的二十面体感球体，顶部积雪 */
 function rockGeo(seed=0){
-  const g = sphereGeo(13,10);
+  const g = sphereGeo(8,6);
   for(let i=0;i<g.pos.length;i+=3){
     const j = 0.82 + hash1(i*1.7+seed)*0.36;
     g.pos[i]*=j; g.pos[i+1]*=j*0.72; g.pos[i+2]*=j;
@@ -644,7 +661,7 @@ function rockClusterGeo(variant=0){
   }
   return mergeGeos(parts);
 }
-const rockVAOs = [0,1].map(v=>makeVAO(()=>rockClusterGeo(v)));
+const rockVAOs = [0,1].map(v=>makeVAO(()=>flatGeo(rockClusterGeo(v))));
 /* 远山脊：环形锯齿带 */
 function ridgeGeo(radius, baseH, peakH, seed, colLow, colHigh){
   const seg=180, pos=[],norm=[],col=[],idx=[];
@@ -1147,10 +1164,10 @@ function whoosh(){
 
 /* ---------------- 滑手：代码拼的人物 ---------------- */
 const COL = {
-  jacket:hex('#b23a24'), jacketDark:hex('#8e2c1b'), pants:hex('#1d5a70'),
-  beanie:hex('#e8ddc8'), skin:hex('#c98d64'), glove:hex('#26303c'),
-  boot:hex('#2b2f36'), board:hex('#1a6a7d'), boardStripe:hex('#e8641e'),
-  goggle:hex('#2a1f14'), scarf:hex('#e0a83c'), white:[1,1,1],
+  jacket:hex('#d14e28'), jacketDark:hex('#9c3419'), pants:hex('#17798d'),
+  beanie:hex('#f2e3c2'), skin:hex('#e8b08a'), glove:hex('#22364a'),
+  boot:hex('#23272e'), board:hex('#1b7f96'), boardStripe:hex('#f07d1a'),
+  goggle:hex('#22364a'), scarf:hex('#f5a623'), white:[1,1,1],
 };
 function limbModel(a,b,r){
   const dir=vSub(b,a), len=Math.hypot(...dir)||0.001, y=vNorm(dir);
@@ -1199,7 +1216,7 @@ function riderParts(){
   const headU=hipU+0.90-crouch*0.16;
   const head=ptU(0.16+crouch*0.14,0.0,headU,1.15);
   const parts=[];
-  const add=(geo,model,color,emissive=0)=>parts.push({geo,model,color,emissive});
+  const add=(geo,model,color,emissive=0.24)=>parts.push({geo,model,color,emissive});
   /* 板：腾空时板头随上升/下落俯仰，脚始终钉在固定器上 */
   const pitch=clamp(P.vy*0.035,-0.20,0.24)*airK;
   const Fp=vNorm([F[0]*Math.cos(pitch)+U[0]*Math.sin(pitch),
@@ -1217,10 +1234,10 @@ function riderParts(){
     const kneeS=0.24+crouch*0.10+Math.max(edge,0)*0.09-Math.max(-edge,0)*0.06+airK*0.09;
     const knee=pt(0.19*sgn,kneeS,0.47-crouch*0.10+airK*0.17-fall*0.10);
     const hip=ptU(0.13*sgn,0.02+hipShift,hipU-0.02,0.3);
-    add(GEO.capsule, limbModel(hip,knee,0.110), COL.pants);
-    add(GEO.capsule, limbModel(knee,foot,0.085), COL.pants);
-    add(GEO.sphere, ballModel(knee,0.094,0.094,0.094), COL.pants);
-    add(GEO.sphere, ballModel(hip,0.118,0.118,0.118), COL.pants);
+    add(GEO.capsule, limbModel(hip,knee,0.128), COL.pants);
+    add(GEO.capsule, limbModel(knee,foot,0.104), COL.pants);
+    add(GEO.sphere, ballModel(knee,0.108,0.108,0.108), COL.pants);
+    add(GEO.sphere, ballModel(hip,0.132,0.132,0.132), COL.pants);
     add(GEO.cyl, mMul(mBasis(F,U,Sp,pt(footF,0.01,footU+0.09)), mScale(0.086,0.10,0.086)), COL.pants);
     /* 固定器底座 + 高背（在脚跟侧） */
     add(GEO.box, mMul(mBasis(boardBasis[0],boardBasis[1],boardBasis[2],pt(footF,0,footU-0.065)), mScale(0.30,0.03,0.20)), COL.glove);
@@ -1228,64 +1245,54 @@ function riderParts(){
     /* 靴子按站姿角固定朝向：前脚外八多，后脚略内扣 */
     const yaw=sgn>0?0.28:-0.12;
     const bootBasis=[rotVec(Math.cos(yaw),Math.sin(yaw)),U,rotVec(-Math.sin(yaw),Math.cos(yaw))];
-    add(GEO.sphere, ballModel(pt(footF,0.01,footU+0.005),0.075,0.075,0.155,bootBasis), COL.boot);
+    add(GEO.box, mMul(mBasis(bootBasis[0],U,bootBasis[2],pt(footF,0.01,footU+0.02)), mScale(0.15,0.17,0.30)), COL.boot);
     const toeF=footF+Math.sin(yaw)*0.13, toeS=0.01+Math.cos(yaw)*0.13;
-    add(GEO.sphere, ballModel(pt(toeF,toeS,footU-0.015),0.068,0.058,0.075,bootBasis), COL.boot);
+    add(GEO.box, mMul(mBasis(bootBasis[0],U,bootBasis[2],pt(toeF,toeS,footU-0.02)), mMul(mRotX(-0.18), mScale(0.14,0.10,0.16))), COL.boot);
     add(GEO.box, mMul(mBasis(bootBasis[0],U,bootBasis[2],pt(footF,0.02,footU-0.058)), mScale(0.15,0.035,0.34)), COL.glove);
     add(GEO.torus, mMul(mBasis(F,Sp,U,pt(footF,0.0,footU+0.06)), mScale(0.085,0.085,0.05)), COL.boardStripe);
   }
   /* 躯干：骨盆-腰-胸，绗缝环，拉链口袋，随反拧一起转 */
-  add(GEO.sphere, ballModel(hips,0.205,0.175,0.185,basisTw), COL.jacketDark);
-  add(GEO.capsule, limbModel(ptU(-0.02,0.02+hipShift,hipU-0.04,0.3),belly,0.205), COL.jacket);
-  add(GEO.sphere, ballModel(belly,0.215,0.21,0.20,basisTw), COL.jacket);
-  add(GEO.capsule, limbModel(belly,shoulders,0.205), COL.jacket);
-  add(GEO.sphere, ballModel(shoulders,0.238,0.185,0.20,basisTw), COL.jacket);
+  add(GEO.taper, mMul(mBasis(Ftw,U,Stw,ptU(-0.01,0.02+hipShift,hipU+0.02,0.35)), mScale(0.27,0.30,0.22)), COL.jacket);
+  add(GEO.taper, mMul(mBasis(Ftw,U,Stw,belly), mMul(mRotX(Math.PI), mScale(0.26,0.34,0.21))), COL.jacket);
+  add(GEO.taper, mMul(mBasis(Ftw,U,Stw,shoulders), mScale(0.30,0.30,0.22)), COL.jacket);
   add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.05+crouch*0.10,0.195,hipU+0.30-crouch*0.07,0.85)),
       mMul(mRotZ(0.06), mScale(0.028,0.46,0.018))), COL.jacketDark);
   for(const sgn of [1,-1])
     add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.05+crouch*0.10+0.13*sgn,0.175,hipU+0.16-crouch*0.05,0.7)),
         mMul(mRotZ(0.5*sgn), mScale(0.11,0.028,0.02))), COL.jacketDark);
-  for(let qi=0;qi<3;qi++){
-    const qu=hipU+0.14+qi*0.17-crouch*0.05;
-    add(GEO.torus, mMul(mBasis(Ftw,Stw,U,ptU(0.02+crouch*0.08+qi*0.02,hipShift*(0.9-qi*0.2),qu,0.45+qi*0.25)), mScale(0.207,0.207,0.09)), COL.jacketDark);
-  }
   /* 背包 + 肩带 + 兜帽（后背侧，后刃时正对镜头） */
-  add(GEO.sphere, ballModel(ptU(0.04+crouch*0.10,-0.235,hipU+0.34-crouch*0.08,1),0.175,0.24,0.115,basisTw), hex('#33586b'));
-  add(GEO.sphere, ballModel(ptU(0.04+crouch*0.10,-0.30,hipU+0.42-crouch*0.08,1),0.13,0.13,0.07,basisTw), hex('#1d3a44'));
-  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.04+crouch*0.10,-0.325,hipU+0.30-crouch*0.08,1)), mScale(0.16,0.05,0.03)), COL.boardStripe);
-  for(const sgn of [1,-1])
-    add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.08+crouch*0.14+0.17*sgn,0.155,hipU+0.44-crouch*0.10,1)),
-        mMul(mRotZ(0.22*sgn), mScale(0.055,0.30,0.025))), hex('#33586b'));
   add(GEO.sphere, ballModel(ptU(0.10+crouch*0.14,-0.14,hipU+0.62-crouch*0.13,1.1),0.13,0.12,0.09,basisTw), COL.jacketDark);
   add(GEO.torus, mMul(mBasis(Ftw,Stw,U,ptU(0.11+crouch*0.14,-0.01,hipU+0.63-crouch*0.13,1.1)), mScale(0.115,0.115,0.075)), COL.jacketDark);
   /* 手臂：平衡摆动与倾斜相反；腾空后手抓板，前手上扬；摔倒乱挥 */
   const swing=P.steer*0.20 + fall*Math.sin(P.time*13)*0.35;
   for(const sgn of [1,-1]){
     const sh=ptU(0.08+crouch*0.14+0.25*sgn,-0.02,hipU+0.52-crouch*0.12,1);
-    let el=ptU((0.46+swing)*sgn,0.16,hipU+0.38-crouch*0.08+edge*0.10*sgn,0.8);
-    let ha=ptU((0.68+swing*1.6)*sgn,0.12,hipU+0.30+edge*0.24*sgn+(sgn>0?airK*0.38:0)-crouch*0.05+landK*0.12,0.6);
+    let el=ptU((0.50+swing)*sgn,0.16,hipU+0.38-crouch*0.08+edge*0.10*sgn,0.8);
+    let ha=ptU((0.74+swing*1.6)*sgn,0.12,hipU+0.30+edge*0.24*sgn+(sgn>0?airK*0.38:0)-crouch*0.05+landK*0.12,0.6);
     if (sgn<0 && grabK>0){ /* 右手抓后刃板边（indy/melon 之间，顶点附近） */
       const gHa=pt(-0.16,-0.17,0.17), gEl=pt(-0.42,0.02,0.42);
       ha=[ha[0]+(gHa[0]-ha[0])*grabK, ha[1]+(gHa[1]-ha[1])*grabK, ha[2]+(gHa[2]-ha[2])*grabK];
       el=[el[0]+(gEl[0]-el[0])*grabK, el[1]+(gEl[1]-el[1])*grabK, el[2]+(gEl[2]-el[2])*grabK];
     }
-    add(GEO.sphere, ballModel(sh,0.097,0.097,0.097), COL.jacket);
-    add(GEO.capsule, limbModel(sh,el,0.081), COL.jacket);
+    add(GEO.sphere, ballModel(sh,0.112,0.112,0.112), COL.jacket);
+    add(GEO.capsule, limbModel(sh,el,0.096), COL.jacket);
     add(GEO.sphere, ballModel(el,0.069,0.069,0.069), COL.jacket);
-    add(GEO.capsule, limbModel(el,ha,0.067), COL.jacketDark);
-    add(GEO.sphere, ballModel(ha,0.071,0.089,0.076,basisTw), COL.glove);
+    add(GEO.capsule, limbModel(el,ha,0.082), COL.jacket);
+    add(GEO.box, mMul(mBasis(Ftw,U,Stw,ha), mMul(mRotX(0.35), mScale(0.115,0.17,0.13))), COL.glove);
     const th=[ha[0]-F[0]*0.045*sgn, ha[1]-0.02, ha[2]-F[2]*0.045*sgn];
     add(GEO.sphere, ballModel(th,0.034,0.05,0.034,basisTw), COL.glove);
   }
   /* 头：看向板头/山下，头盔+橙条+雪镜+护耳 */
   add(GEO.cyl, limbModel(ptU(0.11+crouch*0.14,-0.01,hipU+0.60-crouch*0.13,1.1),head,0.055), COL.skin);
-  add(GEO.sphere, ballModel(head,0.135,0.148,0.135,basisTw), COL.skin);
+  add(GEO.sphere, ballModel(head,0.148,0.160,0.148,basisTw), COL.skin);
   add(GEO.sphere, ballModel(ptU(0.16+crouch*0.14,0.132,headU-0.015,1.15),0.027,0.032,0.027,basisTw), COL.skin);
   add(GEO.torus, mMul(mBasis(Ftw,Stw,U,ptU(0.16+crouch*0.14,-0.005,headU+0.028,1.15)), mScale(0.136,0.136,0.040)), COL.glove);
-  add(GEO.sphere, ballModel(ptU(0.16+crouch*0.14,0.105,headU+0.028,1.15),0.12,0.062,0.052,basisTw), hex('#7a3c10'), 0.38);
+  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.16+crouch*0.14,0.125,headU+0.028,1.15)), mMul(mRotZ(-0.10), mScale(0.26,0.115,0.07))), COL.goggle);
+  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.16+crouch*0.14,0.155,headU+0.028,1.15)), mMul(mRotZ(-0.10), mScale(0.23,0.09,0.035))), hex('#e8890c'), 0.45);
   const hatC=[head[0]+U[0]*0.045,head[1]+U[1]*0.045,head[2]+U[2]*0.045];
-  add(GEO.sphere, ballModel(hatC,0.153,0.139,0.153,basisTw), COL.beanie);
-  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.16+crouch*0.14,0,headU+0.166,1.15)), mScale(0.055,0.035,0.26)), COL.boardStripe);
+  add(GEO.sphere, ballModel(hatC,0.172,0.158,0.172,basisTw), COL.beanie);
+  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.16+crouch*0.14,0,headU+0.175,1.15)), mScale(0.07,0.035,0.22)), COL.boardStripe);
+  add(GEO.box, mMul(mBasis(Ftw,U,Stw,ptU(0.16+crouch*0.14,-0.145,headU+0.10,1.15)), mMul(mRotX(0.55), mScale(0.075,0.20,0.05))), COL.boardStripe);
   add(GEO.torus, mMul(mBasis(Ftw,Stw,U,ptU(0.16+crouch*0.14,0,headU+0.045,1.15)), mScale(0.142,0.142,0.034)), hex('#d8c9a8'));
   for(const sgn of [1,-1])
     add(GEO.sphere, ballModel(ptU(0.16+crouch*0.14+0.135*sgn,0,headU-0.01,1.15),0.035,0.065,0.075,basisTw), COL.jacketDark);
@@ -1299,16 +1306,16 @@ const scarfVAO=(()=>{ const v=gl.createVertexArray(); gl.bindVertexArray(v);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
   gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
   gl.bindVertexArray(null); return v; })();
-function scarfVerts(rider){
+function scarfVerts(rider, tail=0){
   const verts=[], N=13;
   for(let i=0;i<N;i++){
     const t=i/(N-1);
-    const back=0.15+t*(0.42+P.speed*0.018);
-    const flutter=Math.sin(P.time*11-i*1.15)*0.055*t + Math.sin(P.time*5.3-i*0.7)*0.04*t;
+    const back=0.15+t*((tail?0.34:0.46)+P.speed*0.018);
+    const flutter=Math.sin(P.time*11-i*1.15+tail*2.2)*0.055*t + Math.sin(P.time*5.3-i*0.7+tail)*0.04*t + tail*0.16*t;
     const cx=rider.neck[0]-rider.F[0]*back*0.55 - rider.Sp[0]*(back*0.75-flutter);
-    const cy=rider.neck[1]+0.02+t*0.11+Math.sin(P.time*8-i)*0.045*t;
+    const cy=rider.neck[1]+0.02+t*(tail?0.02:0.13)+Math.sin(P.time*8-i+tail*1.7)*0.045*t;
     const cz=rider.neck[2]-rider.F[2]*back*0.55 - rider.Sp[2]*(back*0.75-flutter);
-    const w=0.040*(1-t*0.35);
+    const w=0.072*(1-t*0.30);
     verts.push(cx,cy-w,cz, -1,1,0.82+0.3*t, cx,cy+w,cz, 1,1,1.0);
   }
   gl.bindBuffer(gl.ARRAY_BUFFER,scarfBuf);
@@ -1468,7 +1475,8 @@ function render(dt){
   gl.uniform3fv(ribbonProg.uni.uColA,COL.scarf);
   gl.uniform1i(ribbonProg.uni.uMode,1);
   gl.bindVertexArray(scarfVAO);
-  gl.drawArrays(gl.TRIANGLE_STRIP,0,scarfVerts(rider));
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,scarfVerts(rider,0));
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,scarfVerts(rider,1));
   /* 粒子 */
   const pxScale=canvas.height/(2*Math.tan(fov/2));
   setCommon(pointProg,env);
