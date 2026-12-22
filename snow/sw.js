@@ -1,5 +1,5 @@
 // 雪坡离线缓存。只删 snowfield- 开头的旧缓存，不动同站其他游戏。
-const V='snowfield-v1',F=['./','index.html','game.js','manifest.json','icon.png'];
+const V='snowfield-v2',F=['./','index.html','game.js','rider.glb','manifest.json','icon.png'];
 self.addEventListener('install',e=>{e.waitUntil(caches.open(V).then(c=>Promise.all(F.map(u=>fetch(u,{cache:'reload'}).then(r=>c.put(u,r))))));self.skipWaiting()});
 self.addEventListener('activate',e=>{e.waitUntil(caches.keys().then(k=>Promise.all(k.filter(x=>x.startsWith('snowfield-')&&x!==V).map(x=>caches.delete(x)))));self.clients.claim()});
 self.addEventListener('fetch',e=>{const req=e.request;if(req.method!=='GET')return;
