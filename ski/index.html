@@ -59,12 +59,12 @@
   <div class="note">没有分数，没有终点。<br>山会一直往下滑。</div>
 </div>
 <div id="paused">已暂停</div>
-<div id="ver">v2</div>
+<div id="ver">v3</div>
 <script>
 "use strict";
-/* 雪线 v2 — 原创纯代码滑雪游戏。无图片/模型/录音文件：
+/* 雪线 v3 — 原创纯代码滑雪游戏。无图片/模型/录音文件：
    山、雪、树、天空、人物、声音全部由代码实时生成。WebGL2。 */
-const VERSION = 2;
+const VERSION = 3;
 const canvas = document.getElementById('gl');
 const gl = canvas.getContext('webgl2', {antialias:true, alpha:false, depth:true, stencil:false, powerPreference:'high-performance'});
 if (!gl) { document.getElementById('hint').textContent = '这个浏览器不支持 WebGL2，换 Safari 或 Chrome 打开试试'; throw new Error('no webgl2'); }
@@ -534,7 +534,21 @@ function boardGeo(){
   }
   return {pos,norm,col,idx};
 }
+function capsuleGeo(seg=18, rings=13){
+  const pos=[],norm=[],idx=[];
+  for(let r=0;r<=rings;r++){ const t=-1+2*r/rings, y=t*0.5;
+    const k=clamp((Math.abs(t)-0.42)/0.58,0,1);
+    const rad=Math.pow(Math.cos(k*Math.PI/2),0.72);
+    for(let i=0;i<=seg;i++){ const th=i/seg*TAU, x=Math.cos(th)*rad, z=Math.sin(th)*rad;
+      pos.push(x,y,z);
+      const n=vNorm([Math.cos(th)*rad, Math.sign(t)*k*0.9, Math.sin(th)*rad]);
+      norm.push(n[0],n[1],n[2]); } }
+  for(let r=0;r<rings;r++) for(let i=0;i<seg;i++){
+    const a=r*(seg+1)+i, b=a+seg+1; idx.push(a,b,a+1, b,b+1,a+1); }
+  return {pos,norm,idx};
+}
 const GEO = {
+  capsule: makeVAO(()=>colored(capsuleGeo(),[1,1,1])),
   sphere: makeVAO(()=>colored(sphereGeo(20,14),[1,1,1])),
   cyl:    makeVAO(()=>colored(cylGeo(16),[1,1,1])),
   taper:  makeVAO(()=>colored(cylGeo(18,0.70,1),[1,1,1])),
@@ -579,6 +593,17 @@ function treeGeo(){
       g.col[i]=c[0]; g.col[i+1]=c[1]; g.col[i+2]=c[2];
     }
     parts.push(g);
+    if (li<4){ /* 每层伸出下垂枝条，近看不再是光锥 */
+      for(let bi=0;bi<7;bi++){
+        const a=bi/7*TAU + li*0.45 + hash1(li*9.1+bi)*0.4;
+        const bl=r*(0.85+hash1(bi*3.3+li)*0.3);
+        const bg=xformGeo(coneGeo(6), mMul(
+          mTrans(Math.cos(a)*r*0.42, y+h*0.30, Math.sin(a)*r*0.42),
+          mMul(mRotY(-a), mMul(mRotZ(2.05), mScale(0.15,bl,0.15)))));
+        const bc=mix3(hex('#0d2a22'), hex('#b9cfe6'), 0.16+hash1(bi+li*7)*0.14);
+        parts.push(colored(bg, bc));
+      }
+    }
   });
   return mergeGeos(parts);
 }
@@ -598,7 +623,16 @@ function rockGeo(){
   }
   return g;
 }
-const rockVAO = makeVAO(rockGeo);
+function rockClusterGeo(){
+  const main=rockGeo();
+  const parts=[main];
+  for(const [ox,oz,sc] of [[0.75,0.3,0.45],[-0.65,0.45,0.34],[0.25,-0.7,0.28]]){
+    const g=rockGeo();
+    parts.push(xformGeo(g, mMul(mTrans(ox,-0.28,oz), mScale(sc,sc,sc))));
+  }
+  return mergeGeos(parts);
+}
+const rockVAO = makeVAO(rockClusterGeo);
 /* 远山脊：环形锯齿带 */
 function ridgeGeo(radius, baseH, peakH, seed, colLow, colHigh){
   const seg=180, pos=[],norm=[],col=[],idx=[];
@@ -738,7 +772,7 @@ function pressMove(x){
 function pressEnd(){
   if (input.id === null) return;
   input.id = null; P.holding = false;
-  if (P.grounded && P.holdTime > 0.12){
+  if (P.grounded && P.crashT<=0 && P.holdTime > 0.12){
     P.vy = 3.6 + 5.2*P.crouch; P.grounded = false; P.airY = 0.02;
     burst(26, 0.5); whoosh();
   }
@@ -752,7 +786,7 @@ addEventListener('keydown', e=>{ input.keys[e.key.toLowerCase()]=true;
   if (e.key===' ' && !e.repeat){ P.holding=true; P.holdTime=0; P.touched=true; hideTitle(); startAudio(); } });
 addEventListener('keyup', e=>{ input.keys[e.key.toLowerCase()]=false;
   if (e.key===' '){ P.holding=false;
-    if (P.grounded && P.holdTime>0.12){ P.vy=3.6+5.2*P.crouch; P.grounded=false; P.airY=0.02; burst(26,0.5); whoosh(); } } });
+    if (P.grounded && P.crashT<=0 && P.holdTime>0.12){ P.vy=3.6+5.2*P.crouch; P.grounded=false; P.airY=0.02; burst(26,0.5); whoosh(); } } });
 addEventListener('contextmenu', e=>e.preventDefault());
 let titleHidden=false;
 function hideTitle(){ if (titleHidden) return; titleHidden=true;
@@ -778,7 +812,8 @@ function stepPhysics(dt){
   P.lean += ((P.heading*0.85 + P.steer*0.35) - P.lean) * Math.min(1, dt*6);
   /* 下蹲 */
   if (P.holding) P.holdTime += dt;
-  P.crouch += ((P.holding?1:0) - P.crouch) * Math.min(1, dt*(P.holding?4.5:9));
+  if (P.crashT>0) P.holdTime=0;
+  P.crouch += (((P.holding&&P.crashT<=0)?1:0) - P.crouch) * Math.min(1, dt*(P.holding?4.5:9));
   /* 速度：坡度加速，下蹲加速，刻滑减速，风阻封顶 */
   const carveScrub = Math.abs(Math.sin(P.heading));
   let acc = 6.4*Math.cos(P.heading) + 3.6*P.crouch*(P.grounded?1:0)
@@ -858,14 +893,13 @@ function fillInstances(list, withFlat, camPos){
   for(let i=0;i<n;i++){ const t=list[i];
     const rx=t.x-P.px, rz=-(t.s-P.dist);
     a[i*4]=rx; a[i*4+1]=groundY(t.x,t.s,P.px,P.dist)-0.15; a[i*4+2]=rz; a[i*4+3]=t.sc;
-    if (camPos){ /* 挡在镜头和人之间的树直接消失，影子另算不碍事 */
+    if (camPos){ /* 树不缩小：出了视野自然没了；正挡镜头时直接消失 */
       const cx=camPos[0], cz=camPos[2];
       const segLen2=cx*cx+cz*cz||1;
       const tt=clamp(((rx-cx)*(-cx)+(rz-cz)*(-cz))/segLen2,0,1);
       const dx=rx-(cx-cx*tt), dz=rz-(cz-cz*tt);
-      const camD=Math.hypot(rx-cx,rz-cz);
-      a[i*4+3]*=smooth(3.5,9.5,camD);
-      if (tt>0.02&&tt<0.98) a[i*4+3]*=smooth(1.1,2.7,Math.hypot(dx,dz));
+      const behind=(rx-cx)*(-cx)+(rz-cz)*(-cz) < -2.0;
+      if (behind || (tt>0.02&&tt<0.98&&Math.hypot(dx,dz)<1.5)) a[i*4+3]=0.0001;
     }
     b[i*4]=t.rot; b[i*4+1]=t.tint; b[i*4+2]=withFlat?t.flat:1; b[i*4+3]=0;
   }
@@ -1130,8 +1164,8 @@ function riderParts(){
   /* 腿：大腿粗小腿细，膝盖朝胸口方向弯；靴子带固定器 */
   for(const sgn of [1,-1]){
     const foot=pt(0.29*sgn,0,0.11), knee=pt(0.20*sgn,0.25,0.44-crouch*0.13), hip=pt(0.13*sgn,0.02,hipU-0.02);
-    add(GEO.taper, limbModel(hip,knee,0.105), COL.pants);
-    add(GEO.taper, limbModel(knee,foot,0.082), COL.pants);
+    add(GEO.capsule, limbModel(hip,knee,0.108), COL.pants);
+    add(GEO.capsule, limbModel(knee,foot,0.084), COL.pants);
     add(GEO.sphere, ballModel(knee,0.092,0.092,0.092), COL.pants);
     add(GEO.sphere, ballModel(hip,0.115,0.115,0.115), COL.pants);
     /* 裤脚收口 */
@@ -1148,15 +1182,19 @@ function riderParts(){
   /* 躯干：骨盆-腰-胸三段圆润过渡，衣摆外扩，拉链口袋 */
   const belly=pt(0.03+crouch*0.07,0.0,hipU+0.27-crouch*0.06);
   add(GEO.sphere, ballModel(hips,0.205,0.175,0.185,basisFS), COL.jacketDark);
-  add(GEO.taper, limbModel(pt(-0.02,0.02,hipU-0.04),belly,0.205), COL.jacket);
+  add(GEO.capsule, limbModel(pt(-0.02,0.02,hipU-0.04),belly,0.205), COL.jacket);
   add(GEO.sphere, ballModel(belly,0.215,0.21,0.20,basisFS), COL.jacket);
-  add(GEO.taper, limbModel(belly,shoulders,0.20), COL.jacket);
+  add(GEO.capsule, limbModel(belly,shoulders,0.205), COL.jacket);
   add(GEO.sphere, ballModel(shoulders,0.235,0.185,0.20,basisFS), COL.jacket);
   add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.05+crouch*0.10,0.195,hipU+0.30-crouch*0.07)),
       mMul(mRotZ(0.06), mScale(0.028,0.46,0.018))), COL.jacketDark);
   for(const sgn of [1,-1])
     add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.05+crouch*0.10+0.13*sgn,0.175,hipU+0.16-crouch*0.05)),
         mMul(mRotZ(0.5*sgn), mScale(0.11,0.028,0.02))), COL.jacketDark);
+  for(let qi=0;qi<3;qi++){
+    const qu=hipU+0.14+qi*0.17-crouch*0.05;
+    add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.02+crouch*0.08+qi*0.02,0,qu)), mScale(0.205,0.205,0.09)), COL.jacketDark);
+  }
   /* 背包 + 肩带 + 兜帽 */
   const pack=pt(0.04+crouch*0.10,-0.235,hipU+0.34-crouch*0.08);
   add(GEO.sphere, ballModel(pack,0.175,0.24,0.115,basisFS), hex('#33586b'));
@@ -1175,9 +1213,9 @@ function riderParts(){
     const el=pt((0.38+swing)*sgn,0.26,hipU+0.34-crouch*0.08);
     const ha=pt((0.58+swing*1.6)*sgn,0.24,hipU+0.22+ (sgn<0?0.16:0) -crouch*0.05);
     add(GEO.sphere, ballModel(sh,0.095,0.095,0.095), COL.jacket);
-    add(GEO.taper, limbModel(sh,el,0.078), COL.jacket);
+    add(GEO.capsule, limbModel(sh,el,0.080), COL.jacket);
     add(GEO.sphere, ballModel(el,0.068,0.068,0.068), COL.jacket);
-    add(GEO.taper, limbModel(el,ha,0.064), COL.jacketDark);
+    add(GEO.capsule, limbModel(el,ha,0.066), COL.jacketDark);
     add(GEO.sphere, ballModel(ha,0.070,0.088,0.075,basisFS), COL.glove);
     const th=pt((0.58+swing*1.6)*sgn-0.045*sgn,0.225,hipU+0.20+(sgn<0?0.16:0)-crouch*0.05);
     add(GEO.sphere, ballModel(th,0.034,0.05,0.034,basisFS), COL.glove);
@@ -1188,18 +1226,12 @@ function riderParts(){
   add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.132,headU-0.015),0.027,0.032,0.027,basisFS), COL.skin);
   add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.15+crouch*0.14,-0.005,headU+0.028)), mScale(0.138,0.138,0.055)), COL.glove);
   add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.105,headU+0.028),0.12,0.062,0.052,basisFS), hex('#7a3c10'), 0.38);
-  const hatC=[head[0]+U[0]*0.055,head[1]+U[1]*0.055,head[2]+U[2]*0.055];
-  add(GEO.sphere, ballModel(hatC,0.148,0.125,0.148,basisFS), COL.beanie);
-  add(GEO.cyl, mMul(mBasis(F,U,Sp,pt(0.15+crouch*0.14,0,headU+0.075)), mScale(0.15,0.065,0.15)), hex('#d8c9a8'));
-  const pomC=[head[0]+U[0]*0.185,head[1]+U[1]*0.185,head[2]+U[2]*0.185];
-  add(GEO.sphere, ballModel(pomC,0.052,0.052,0.052), COL.boardStripe);
-  for(let i=0;i<5;i++){
-    const a=i/5*TAU;
-    const pp=[pomC[0]+(F[0]*Math.cos(a)+Sp[0]*Math.sin(a))*0.04,
-              pomC[1]+U[1]*0.03+(F[1]*Math.cos(a)+Sp[1]*Math.sin(a))*0.04,
-              pomC[2]+(F[2]*Math.cos(a)+Sp[2]*Math.sin(a))*0.04];
-    add(GEO.sphere, ballModel(pp,0.032,0.032,0.032), COL.boardStripe);
-  }
+  const hatC=[head[0]+U[0]*0.045,head[1]+U[1]*0.045,head[2]+U[2]*0.045];
+  add(GEO.sphere, ballModel(hatC,0.152,0.138,0.152,basisFS), COL.beanie);
+  add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.15+crouch*0.14,0,headU+0.165)), mScale(0.055,0.035,0.26)), COL.boardStripe);
+  add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.15+crouch*0.14,0,headU+0.045)), mScale(0.148,0.148,0.05)), hex('#d8c9a8'));
+  for(const sgn of [1,-1])
+    add(GEO.sphere, ballModel(pt(0.15+crouch*0.14+0.135*sgn,0,headU-0.01),0.035,0.065,0.075,basisFS), COL.jacketDark);
   return {parts, neck:pt(0.10+crouch*0.14,-0.06,hipU+0.66-crouch*0.14), F, Sp, U};
 }
 /* 围巾 */
