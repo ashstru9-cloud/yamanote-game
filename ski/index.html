@@ -1,0 +1,1451 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="theme-color" content="#1b2a44">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="雪线">
+<title>雪线 · 滑雪</title>
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' fill='%23203a5e'/%3E%3Ccircle cx='128' cy='46' r='20' fill='%23ffb35c'/%3E%3Cpath d='M0 150 L58 62 L92 112 L122 52 L180 150 Z' fill='%23eaf2ff'/%3E%3Cpath d='M20 164 Q70 132 96 150 T168 142' stroke='%23c93b2a' stroke-width='7' fill='none' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  *{margin:0;padding:0;box-sizing:border-box;-webkit-tap-highlight-color:transparent}
+  html,body{width:100%;height:100%;overflow:hidden;background:#1b2a44;touch-action:none;overscroll-behavior:none;
+    font-family:-apple-system,"PingFang SC","Hiragino Sans GB","Microsoft YaHei",sans-serif;color:#fff;
+    -webkit-user-select:none;user-select:none}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block}
+  #vignette{position:fixed;inset:0;pointer-events:none;
+    background:radial-gradient(ellipse 90% 78% at 50% 44%,transparent 58%,rgba(10,18,38,.34) 100%),
+               linear-gradient(to bottom,rgba(12,20,42,.18),transparent 18%,transparent 82%,rgba(12,20,42,.22))}
+  #title{position:fixed;left:0;right:0;top:calc(env(safe-area-inset-top,0px) + 7vh);text-align:center;pointer-events:none;
+    transition:opacity 1.2s ease;text-shadow:0 2px 24px rgba(10,20,50,.55)}
+  #title h1{font-size:44px;font-weight:200;letter-spacing:.55em;text-indent:.55em}
+  #title p{margin-top:10px;font-size:13px;font-weight:300;letter-spacing:.32em;text-indent:.32em;opacity:.88}
+  #hint{position:fixed;left:0;right:0;bottom:calc(env(safe-area-inset-bottom,0px) + 34px);text-align:center;pointer-events:none;
+    font-size:13px;font-weight:300;letter-spacing:.18em;text-shadow:0 1px 12px rgba(10,20,50,.7);transition:opacity 1.2s ease}
+  #ver{position:fixed;right:10px;bottom:calc(env(safe-area-inset-bottom,0px) + 8px);font-size:11px;opacity:.55;pointer-events:none;letter-spacing:.08em}
+  #gear{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 14px);width:40px;height:40px;border-radius:50%;
+    border:1px solid rgba(255,255,255,.35);background:rgba(16,28,52,.34);color:#fff;font-size:19px;line-height:38px;text-align:center;
+    backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);cursor:pointer;z-index:5}
+  #panel{position:fixed;right:14px;top:calc(env(safe-area-inset-top,0px) + 64px);width:196px;padding:14px 16px;border-radius:16px;
+    background:rgba(14,24,46,.72);border:1px solid rgba(255,255,255,.18);backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
+    z-index:5;display:none}
+  #panel.open{display:block}
+  #panel h2{font-size:13px;font-weight:500;letter-spacing:.2em;margin-bottom:10px;opacity:.9}
+  #panel .row{display:flex;gap:6px;margin-bottom:12px}
+  #panel button{flex:1;padding:7px 0;border-radius:9px;border:1px solid rgba(255,255,255,.28);background:transparent;color:#fff;
+    font-size:13px;cursor:pointer;font-family:inherit}
+  #panel button.on{background:rgba(255,179,92,.88);border-color:transparent;color:#33200a;font-weight:600}
+  #panel .note{font-size:11px;line-height:1.7;opacity:.72;font-weight:300}
+  #paused{position:fixed;inset:0;display:none;align-items:center;justify-content:center;background:rgba(10,18,38,.35);
+    font-size:15px;letter-spacing:.4em;text-indent:.4em;pointer-events:none;z-index:4}
+</style>
+</head>
+<body>
+<canvas id="gl"></canvas>
+<div id="vignette"></div>
+<div id="title"><h1>雪线</h1><p>一个人 · 一座山 · 一直向下滑</p></div>
+<div id="hint">左右滑动转弯 &nbsp;·&nbsp; 按住下蹲加速 &nbsp;·&nbsp; 松开起跳</div>
+<button id="gear" aria-label="设置">⚙</button>
+<div id="panel">
+  <h2>画质</h2>
+  <div class="row" id="qrow">
+    <button data-q="0">高</button><button data-q="1">均衡</button><button data-q="2">省电</button>
+  </div>
+  <h2>声音</h2>
+  <div class="row"><button id="snd">开</button></div>
+  <div class="note">没有分数，没有终点。<br>山会一直往下滑。</div>
+</div>
+<div id="paused">已暂停</div>
+<div id="ver">v1</div>
+<script>
+"use strict";
+/* 雪线 v1 — 原创纯代码滑雪游戏。无图片/模型/录音文件：
+   山、雪、树、天空、人物、声音全部由代码实时生成。WebGL2。 */
+const VERSION = 1;
+const canvas = document.getElementById('gl');
+const gl = canvas.getContext('webgl2', {antialias:true, alpha:false, depth:true, stencil:false, powerPreference:'high-performance'});
+if (!gl) { document.getElementById('hint').textContent = '这个浏览器不支持 WebGL2，换 Safari 或 Chrome 打开试试'; throw new Error('no webgl2'); }
+
+/* ---------------- 工具 ---------------- */
+const clamp=(v,a,b)=>v<a?a:v>b?b:v, lerp=(a,b,t)=>a+(b-a)*t, smooth=(a,b,x)=>{const t=clamp((x-a)/(b-a),0,1);return t*t*(3-2*t);};
+const TAU=Math.PI*2;
+function hash1(n){ const s=Math.sin(n*127.1+311.7)*43758.5453; return s-Math.floor(s); }
+function mix3(a,b,t){return [lerp(a[0],b[0],t),lerp(a[1],b[1],t),lerp(a[2],b[2],t)];}
+function hex(c){return [parseInt(c.slice(1,3),16)/255,parseInt(c.slice(3,5),16)/255,parseInt(c.slice(5,7),16)/255];}
+
+/* 矩阵（列主序） */
+function mIdent(){return new Float32Array([1,0,0,0, 0,1,0,0, 0,0,1,0, 0,0,0,1]);}
+function mMul(a,b){const o=new Float32Array(16);for(let c=0;c<4;c++)for(let r=0;r<4;r++){let s=0;for(let k=0;k<4;k++)s+=a[k*4+r]*b[c*4+k];o[c*4+r]=s;}return o;}
+function mPersp(fov,asp,n,f){const t=1/Math.tan(fov/2),o=new Float32Array(16);o[0]=t/asp;o[5]=t;o[10]=(f+n)/(n-f);o[11]=-1;o[14]=2*f*n/(n-f);return o;}
+function mOrtho(l,r,b,t,n,f){const o=mIdent();o[0]=2/(r-l);o[5]=2/(t-b);o[10]=-2/(f-n);o[12]=-(r+l)/(r-l);o[13]=-(t+b)/(t-b);o[14]=-(f+n)/(f-n);return o;}
+function vSub(a,b){return [a[0]-b[0],a[1]-b[1],a[2]-b[2]];}
+function vCross(a,b){return [a[1]*b[2]-a[2]*b[1],a[2]*b[0]-a[0]*b[2],a[0]*b[1]-a[1]*b[0]];}
+function vNorm(a){const l=Math.hypot(a[0],a[1],a[2])||1;return [a[0]/l,a[1]/l,a[2]/l];}
+function mLook(eye,tgt,up){const z=vNorm(vSub(eye,tgt)),x=vNorm(vCross(up,z)),y=vCross(z,x),o=mIdent();
+  o[0]=x[0];o[4]=x[1];o[8]=x[2];o[1]=y[0];o[5]=y[1];o[9]=y[2];o[2]=z[0];o[6]=z[1];o[10]=z[2];
+  o[12]=-(x[0]*eye[0]+x[1]*eye[1]+x[2]*eye[2]);o[13]=-(y[0]*eye[0]+y[1]*eye[1]+y[2]*eye[2]);o[14]=-(z[0]*eye[0]+z[1]*eye[1]+z[2]*eye[2]);return o;}
+function mTrans(x,y,z){const o=mIdent();o[12]=x;o[13]=y;o[14]=z;return o;}
+function mScale(x,y,z){const o=mIdent();o[0]=x;o[5]=y;o[10]=z;return o;}
+function mRotX(a){const c=Math.cos(a),s=Math.sin(a),o=mIdent();o[5]=c;o[6]=s;o[9]=-s;o[10]=c;return o;}
+function mRotY(a){const c=Math.cos(a),s=Math.sin(a),o=mIdent();o[0]=c;o[2]=-s;o[8]=s;o[10]=c;return o;}
+function mRotZ(a){const c=Math.cos(a),s=Math.sin(a),o=mIdent();o[0]=c;o[1]=s;o[4]=-s;o[5]=c;return o;}
+function mBasis(x,y,z,p){const o=mIdent();o[0]=x[0];o[1]=x[1];o[2]=x[2];o[4]=y[0];o[5]=y[1];o[6]=y[2];o[8]=z[0];o[9]=z[1];o[10]=z[2];o[12]=p[0];o[13]=p[1];o[14]=p[2];return o;}
+
+/* ---------------- 地形函数（JS 与 GLSL 同一份公式） ----------------
+   坐标：x 向右，s 向下坡方向的距离。渲染空间里下坡是 -z，玩家在原点附近。 */
+const SLOPE = 0.34;
+function centerX(s){ return 9*Math.sin(s*0.008) + 5*Math.sin(s*0.021+1.7); }
+function rollH(x,s){
+  const d = x - centerX(s), ad = Math.abs(d);
+  let h = 1.7*Math.sin(s*0.016 + 1.3*Math.sin(x*0.028))
+        + 0.75*Math.sin(x*0.09 + s*0.041)
+        + 0.38*Math.sin(x*0.21 - s*0.083)
+        + 0.16*Math.sin(x*0.55 + s*0.31);
+  const bank = Math.pow(smooth(15,42,ad),2)*13 + Math.pow(smooth(38,78,ad),2)*24;
+  h += bank + bank*0.10*Math.sin(s*0.05 + x*0.10);
+  return h;
+}
+const GLSL_TERRAIN = `
+  float centerX(float s){ return 9.0*sin(s*0.008) + 5.0*sin(s*0.021+1.7); }
+  float rollH(float x, float s){
+    float d = x - centerX(s); float ad = abs(d);
+    float h = 1.7*sin(s*0.016 + 1.3*sin(x*0.028))
+            + 0.75*sin(x*0.09 + s*0.041)
+            + 0.38*sin(x*0.21 - s*0.083)
+            + 0.16*sin(x*0.55 + s*0.31);
+    float bank = pow(smoothstep(15.0,42.0,ad),2.0)*13.0 + pow(smoothstep(38.0,78.0,ad),2.0)*24.0;
+    h += bank + bank*0.10*sin(s*0.05 + x*0.10);
+    return h;
+  }`;
+/* 某点在渲染空间的高度（玩家脚下为 0） */
+function groundY(x,s,px,dist){ return -SLOPE*(s-dist) + rollH(x,s) - rollH(px,dist); }
+
+/* ---------------- 设置 / 画质 ---------------- */
+const QUALITY = [
+  {name:'高',   dpr:2.0,  terrX:170, terrZ:230, trees:430, spray:3400, snow:1700, shadow:2048},
+  {name:'均衡', dpr:1.5,  terrX:132, terrZ:184, trees:310, spray:2100, snow:1050, shadow:2048},
+  {name:'省电', dpr:1.15, terrX:98,  terrZ:142, trees:200, spray:1150, snow:560,  shadow:1024},
+];
+let cfg = {q:1, sound:true};
+try { const s = JSON.parse(localStorage.getItem('skiCfg')||'null'); if (s && QUALITY[s.q]) cfg = s; } catch(e){}
+const urlQ = new URLSearchParams(location.search).get('quality');
+if (urlQ !== null && QUALITY[+urlQ]) cfg.q = +urlQ;
+let renderScale = 1;
+function saveCfg(){ try{ localStorage.setItem('skiCfg', JSON.stringify(cfg)); }catch(e){} }
+/* ---------------- 着色器 ---------------- */
+const COMMON = `#version 300 es
+precision highp float;
+uniform vec3 uSunDir;      /* 指向太阳 */
+uniform vec3 uSunCol;
+uniform vec3 uSkyCol;      /* 天顶 */
+uniform vec3 uHorizonCol;  /* 地平线 */
+uniform vec3 uFogCol;
+uniform vec3 uCamPos;
+uniform float uTime;
+uniform float uExposure;
+vec3 fogMix(vec3 col, vec3 wp){
+  float d = length(wp - uCamPos);
+  float f = 1.0 - exp(-d*0.0027);
+  return mix(col, uFogCol, clamp(f,0.0,1.0));
+}
+vec3 grade(vec3 c){ c = 1.0 - exp(-c*uExposure*1.18); return pow(clamp(c,0.0,1.0), vec3(0.96)); }
+`;
+function makeProg(vs, fs){
+  function sh(type,src){ const s=gl.createShader(type); gl.shaderSource(s,src); gl.compileShader(s);
+    if(!gl.getShaderParameter(s,gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)+'\n'+src.slice(0,400)); return s; }
+  const p = gl.createProgram();
+  gl.attachShader(p, sh(gl.VERTEX_SHADER, vs)); gl.attachShader(p, sh(gl.FRAGMENT_SHADER, fs));
+  gl.linkProgram(p);
+  if(!gl.getProgramParameter(p,gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const uni = {}; const n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
+  for(let i=0;i<n;i++){ const info = gl.getActiveUniform(p,i); uni[info.name] = gl.getUniformLocation(p, info.name); }
+  return {p, uni};
+}
+function setCommon(prog, env){
+  const u = prog.uni; gl.useProgram(prog.p);
+  if(u.uSunDir) gl.uniform3fv(u.uSunDir, env.sunDir);
+  if(u.uSunCol) gl.uniform3fv(u.uSunCol, env.sunCol);
+  if(u.uSkyCol) gl.uniform3fv(u.uSkyCol, env.skyCol);
+  if(u.uHorizonCol) gl.uniform3fv(u.uHorizonCol, env.horizonCol);
+  if(u.uFogCol) gl.uniform3fv(u.uFogCol, env.fogCol);
+  if(u.uCamPos) gl.uniform3fv(u.uCamPos, env.camPos);
+  if(u.uTime) gl.uniform1f(u.uTime, env.time);
+  if(u.uExposure) gl.uniform1f(u.uExposure, env.exposure);
+}
+
+/* 天空：全屏三角形，渐变 + 太阳 + 薄云带 */
+const skyProg = makeProg(`#version 300 es
+layout(location=0) in vec2 aPos; uniform mat4 uInvVP; out vec3 vDir;
+void main(){ vec4 p = uInvVP*vec4(aPos,1.0,1.0); vDir = p.xyz/p.w; gl_Position = vec4(aPos,0.9999,1.0); }`,
+COMMON + `
+in vec3 vDir; out vec4 frag;
+float hash21(vec2 p){ p=fract(p*vec2(234.34,435.345)); p+=dot(p,p+34.23); return fract(p.x*p.y); }
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y); }
+void main(){
+  vec3 d = normalize(vDir - uCamPos);
+  float h = clamp(d.y, -0.12, 1.0);
+  float sunAmt = max(dot(d, uSunDir), 0.0);
+  float azAmt = pow(clamp(dot(normalize(vec3(d.x,0.0,d.z)), normalize(vec3(uSunDir.x,0.0,uSunDir.z)))*0.5+0.5,0.0,1.0), 4.5);
+  vec3 hor = mix(uFogCol*1.04, uHorizonCol, azAmt);
+  vec3 col = mix(hor, uSkyCol, pow(clamp(h*4.5,0.0,1.0), 0.6));
+  col += uSunCol * (pow(sunAmt, 900.0)*3.4 + pow(sunAmt, 110.0)*0.65 + pow(sunAmt, 10.0)*0.20);
+  /* 薄云：贴着地平线的横带，慢慢流动 */
+  if (d.y > 0.005) {
+    vec2 cuv = d.xz/(d.y+0.16);
+    float cl = vnoise(cuv*2.6 + vec2(uTime*0.006, uTime*0.0016));
+    cl = smoothstep(0.58, 0.9, cl) * (1.0 - smoothstep(0.08, 0.36, d.y));
+    vec3 cloudCol = mix(uFogCol*1.1, uSunCol*1.1, pow(sunAmt,2.0)*0.8);
+    col = mix(col, cloudCol, cl*0.16);
+  }
+  frag = vec4(grade(col), 1.0);
+}`);
+
+/* 雪地 */
+const terrProg = makeProg(`#version 300 es
+layout(location=0) in vec2 aGrid;           /* x: -1..1, z: 0..1(近到远) */
+uniform mat4 uVP; uniform mat4 uShadowVP;
+uniform vec2 uPlayer;                        /* px, dist */
+uniform float uPlayerRoll;
+out vec3 vWp; out vec3 vN; out vec2 vWorld; out vec4 vShadow;
+${GLSL_TERRAIN}
+float surfY(float x, float s){ return -${SLOPE}*(s-uPlayer.y) + rollH(x,s) - uPlayerRoll; }
+void main(){
+  float lx = aGrid.x * 78.0;
+  float ahead = pow(aGrid.y, 1.55) * 430.0 - 16.0;
+  float x = uPlayer.x + lx;
+  float s = uPlayer.y + ahead;
+  float y = surfY(x,s);
+  float e = 0.85;
+  float hx = surfY(x+e,s) - surfY(x-e,s);
+  float hs = surfY(x,s+e) - surfY(x,s-e);
+  /* 渲染空间 z = -s，所以法线 z 分量取 hs 的正向 */
+  vN = normalize(vec3(-hx/(2.0*e), 1.0, hs/(2.0*e)));
+  vWp = vec3(lx, y, -ahead);
+  vWorld = vec2(x,s);
+  vShadow = uShadowVP * vec4(vWp + vN*0.09,1.0);
+  gl_Position = uVP * vec4(vWp,1.0);
+}`,
+COMMON + `
+in vec3 vWp; in vec3 vN; in vec2 vWorld; in vec4 vShadow; out vec4 frag;
+uniform sampler2D uShadowMap; uniform float uShadowOn;
+float hash21(vec2 p){ p=fract(p*vec2(234.34,435.345)); p+=dot(p,p+34.23); return fract(p.x*p.y); }
+float vnoise(vec2 p){ vec2 i=floor(p),f=fract(p); f=f*f*(3.0-2.0*f);
+  return mix(mix(hash21(i),hash21(i+vec2(1,0)),f.x),mix(hash21(i+vec2(0,1)),hash21(i+vec2(1,1)),f.x),f.y); }
+float shadowAt(vec4 sp){
+  if (uShadowOn < 0.5) return 1.0;
+  vec3 c = sp.xyz/sp.w*0.5+0.5;
+  if (c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0||c.z>1.0) return 1.0;
+  float texel = 1.0/float(textureSize(uShadowMap,0).x);
+  float lit = 0.0;
+  for(int i=-1;i<=1;i++) for(int j=-1;j<=1;j++){
+    float d = texture(uShadowMap, c.xy + vec2(float(i),float(j))*texel*1.0).r;
+    lit += (c.z - 0.0024 <= d) ? 1.0 : 0.0;
+  }
+  return lit/9.0;
+}
+void main(){
+  vec3 N = normalize(vN);
+  /* 风吹雪纹 + 细颗粒起伏，只动法线不动几何 */
+  float rip = vnoise(vec2(vWorld.x*0.55, vWorld.y*0.16)) + 0.5*vnoise(vWorld*1.7);
+  N = normalize(N + vec3((rip-0.75)*0.055, 0.0, (vnoise(vWorld*0.9+7.0)-0.75)*0.055));
+  vec3 V = normalize(uCamPos - vWp);
+  float ndl = dot(N, uSunDir);
+  float wrap = clamp((ndl+0.85)/1.85, 0.0, 1.0);
+  float sh = mix(0.42, 1.0, shadowAt(vShadow));
+  vec3 albedo = vec3(0.90, 0.93, 1.0);
+  /* 阴影里的雪是蓝的，阳光下的雪带暖色 —— 真实雪山照片的关键 */
+  vec3 amb = mix(vec3(0.36,0.44,0.62), uSkyCol*0.9, clamp(N.y,0.0,1.0));
+  vec3 col = albedo * (amb*0.66 + mix(uSunCol,vec3(1.0),0.45) * wrap * sh * 0.78);
+  col *= 0.965 + rip*0.045;
+  /* 逆光时雪面微阴影，前景不死白 */
+  float back = pow(clamp(dot(V,-uSunDir)*0.5+0.5,0.0,1.0), 2.0);
+  col *= 1.0 - back*0.16*(1.0-wrap);
+  /* 太阳反光带 */
+  vec3 H = normalize(V + uSunDir);
+  col += uSunCol * pow(max(dot(N,H),0.0), 140.0) * sh * 0.9;
+  /* 雪粒闪烁 */
+  vec2 cell = floor(vWorld*22.0);
+  float glint = step(0.998, hash21(cell)) * pow(max(dot(reflect(-uSunDir,N),V),0.0), 6.0);
+  col += uSunCol * glint * sh * 0.8;
+  /* 远处混入雾色，雪原尽头融进地平线光里，不留硬边 */
+  col = fogMix(col, vWp);
+  float farD = length(vWp - uCamPos);
+  col = mix(col, uFogCol, smoothstep(90.0, 260.0, farD)*0.85);
+  frag = vec4(grade(col), 1.0);
+}`);
+
+/* 通用网格：人物部件 / 树 / 石头。实例属性默认关闭时用常量。 */
+const meshProg = makeProg(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec3 aCol;
+layout(location=3) in vec4 aInst;      /* xyz 位置, w 缩放 */
+layout(location=4) in vec4 aInst2;     /* x 绕Y旋转, y 色调变化, z 压扁, w 未用 */
+uniform mat4 uVP; uniform mat4 uModel; uniform mat4 uShadowVP; uniform vec3 uTint;
+out vec3 vWp; out vec3 vN; out vec3 vCol; out vec4 vShadow;
+void main(){
+  float c = cos(aInst2.x), s = sin(aInst2.x);
+  vec3 p = aPos; p.y *= (aInst2.z>0.0? aInst2.z : 1.0);
+  p = vec3(c*p.x + s*p.z, p.y, -s*p.x + c*p.z) * aInst.w + aInst.xyz;
+  vec3 n = vec3(c*aNorm.x + s*aNorm.z, aNorm.y, -s*aNorm.x + c*aNorm.z);
+  vec4 wp = uModel * vec4(p,1.0);
+  vWp = wp.xyz;
+  vN = normalize(mat3(uModel) * n);
+  vCol = aCol * uTint * (0.88 + aInst2.y*0.24);
+  vShadow = uShadowVP * wp;
+  gl_Position = uVP * wp;
+}`,
+COMMON + `
+in vec3 vWp; in vec3 vN; in vec3 vCol; in vec4 vShadow; out vec4 frag;
+uniform sampler2D uShadowMap; uniform float uShadowOn; uniform float uEmissive;
+float shadowAt(vec4 sp){
+  if (uShadowOn < 0.5) return 1.0;
+  vec3 c = sp.xyz/sp.w*0.5+0.5;
+  if (c.x<0.0||c.x>1.0||c.y<0.0||c.y>1.0||c.z>1.0) return 1.0;
+  float d = texture(uShadowMap, c.xy).r;
+  return (c.z - 0.0022 <= d) ? 1.0 : 0.0;
+}
+void main(){
+  vec3 N = normalize(vN);
+  vec3 V = normalize(uCamPos - vWp);
+  float wrap = clamp((dot(N,uSunDir)+0.45)/1.45, 0.0, 1.0);
+  float sh = mix(0.45, 1.0, shadowAt(vShadow));
+  vec3 amb = mix(vec3(0.26,0.34,0.52), uSkyCol*0.8, clamp(N.y*0.5+0.5,0.0,1.0));
+  vec3 col = vCol * (amb*0.5 + uSunCol * wrap * sh * 0.98);
+  vec3 H = normalize(V + uSunDir);
+  col += uSunCol * pow(max(dot(N,H),0.0), 60.0) * sh * 0.22;
+  /* 逆光轮廓 */
+  float rim = pow(1.0 - max(dot(N,V),0.0), 3.0) * pow(max(dot(V,-uSunDir)*0.5+0.5,0.0),2.0);
+  col += uSunCol * rim * 0.55;
+  col += vCol * uEmissive;
+  col = fogMix(col, vWp);
+  frag = vec4(grade(col), 1.0);
+}`);
+
+/* 阴影深度：地形 / 网格共用逻辑（uMode 0=地形 1=网格） */
+const depthProg = makeProg(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec3 aCol;
+layout(location=3) in vec4 aInst; layout(location=4) in vec4 aInst2;
+uniform mat4 uVP; uniform mat4 uModel; uniform int uMode;
+uniform vec2 uPlayer; uniform float uPlayerRoll;
+${GLSL_TERRAIN}
+void main(){
+  vec3 p;
+  if (uMode == 0) {
+    float lx = aPos.x * 78.0;
+    float ahead = pow(aPos.y, 1.55) * 430.0 - 16.0;
+    float x = uPlayer.x + lx, s = uPlayer.y + ahead;
+    p = vec3(lx, -${SLOPE}*(s-uPlayer.y) + rollH(x,s) - uPlayerRoll, -ahead);
+    gl_Position = uVP * vec4(p,1.0);
+  } else {
+    float c = cos(aInst2.x), sn = sin(aInst2.x);
+    vec3 q = aPos; q.y *= (aInst2.z>0.0? aInst2.z : 1.0);
+    q = vec3(c*q.x + sn*q.z, q.y, -sn*q.x + c*q.z) * aInst.w + aInst.xyz;
+    gl_Position = uVP * uModel * vec4(q,1.0);
+  }
+}`,
+`#version 300 es
+precision highp float; out vec4 frag; void main(){ frag = vec4(1.0); }`);
+
+/* 远山：两层山脊，雾里叠着 */
+const ridgeProg = makeProg(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNorm; layout(location=2) in vec3 aCol;
+uniform mat4 uVP; uniform mat4 uModel;
+out vec3 vWp; out vec3 vCol; out float vY;
+void main(){ vec4 wp = uModel*vec4(aPos,1.0); vWp = wp.xyz; vCol = aCol; vY = aPos.y; gl_Position = uVP*wp; }`,
+COMMON + `
+in vec3 vWp; in vec3 vCol; in float vY; out vec4 frag;
+uniform float uFogCap;
+void main(){
+  vec3 col = vCol;
+  /* 朝阳面染金，背阴面偏蓝紫 */
+  vec3 toFrag = normalize(vWp - uCamPos);
+  float towardSun = pow(clamp(dot(toFrag, normalize(vec3(uSunDir.x,0.0,uSunDir.z)))*0.5+0.5,0.0,1.0), 2.2);
+  col = mix(col, uSunCol*0.85 + vec3(0.25,0.18,0.22), towardSun*0.15);
+  float fd = length(vWp-uCamPos);
+  col = mix(col, uFogCol, min(1.0-exp(-fd*0.0027), uFogCap));
+  frag = vec4(grade(col), 1.0);
+}`);
+
+/* 粒子点：雪雾 / 雪粒 / 飘雪，程序化圆点 */
+const pointProg = makeProg(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec4 aData; /* size, alpha, warmth, seed */
+uniform mat4 uVP; uniform float uPxScale; uniform float uNearFade;
+out float vAlpha; out float vWarm; out float vSeed;
+void main(){
+  vec4 mv = uVP * vec4(aPos,1.0);
+  gl_Position = mv;
+  gl_PointSize = clamp(aData.x * uPxScale / max(-mv.z, 0.1), 1.0, 175.0);
+  vAlpha = aData.y * mix(1.0, smoothstep(0.8, 2.7, -mv.z), uNearFade);
+  vWarm = aData.z; vSeed = aData.w;
+}`,
+COMMON + `
+in float vAlpha; in float vWarm; in float vSeed; out vec4 frag;
+uniform vec3 uColA; uniform vec3 uColB; uniform float uSoft;
+void main(){
+  vec2 q = gl_PointCoord*2.0-1.0;
+  float r2 = dot(q,q);
+  if (r2 > 1.0) discard;
+  float a = pow(1.0-r2, uSoft) * vAlpha;
+  vec3 col = mix(uColA, uColB, vWarm);
+  frag = vec4(grade(col), a);
+}`);
+
+/* 雪痕 / 围巾：带状网格 */
+const ribbonProg = makeProg(`#version 300 es
+layout(location=0) in vec3 aPos; layout(location=1) in vec3 aData; /* u(-1..1), alpha, shade */
+uniform mat4 uVP;
+out vec3 vWp; out vec3 vData;
+void main(){ vWp = aPos; vData = aData; gl_Position = uVP*vec4(aPos,1.0); }`,
+COMMON + `
+in vec3 vWp; in vec3 vData; out vec4 frag;
+uniform vec3 uColA; uniform vec3 uColB; uniform int uMode; /* 0=雪痕 1=纯色 */
+void main(){
+  vec3 col; float a;
+  if (uMode == 0) {
+    float edge = smoothstep(0.45, 1.0, abs(vData.x));
+    col = mix(uColA, uColB, edge);          /* 中间蓝灰凹槽，两边白雪唇 */
+    a = vData.y * mix(0.14, 0.32, edge);
+  } else { col = uColA * vData.z; a = vData.y; }
+  col = fogMix(col, vWp);
+  frag = vec4(grade(col), a);
+}`);
+/* ---------------- 几何构建（全部代码生成） ---------------- */
+function makeVAO(build){
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
+  const data = build(); /* {pos,norm,col,idx} */
+  function buf(loc, arr, size){
+    const b = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, b);
+    gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(arr), gl.STATIC_DRAW);
+    gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0);
+    return b;
+  }
+  buf(0, data.pos, 3); buf(1, data.norm, 3); buf(2, data.col, 3);
+  let count;
+  if (data.idx){ const ib = gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib);
+    gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint32Array(data.idx), gl.STATIC_DRAW); count = data.idx.length; }
+  else count = data.pos.length/3;
+  gl.bindVertexArray(null);
+  return {vao, count, indexed: !!data.idx};
+}
+function colored(geo, color){ const n = geo.pos.length/3; geo.col = new Array(n*3);
+  for(let i=0;i<n;i++){ geo.col[i*3]=color[0]; geo.col[i*3+1]=color[1]; geo.col[i*3+2]=color[2]; } return geo; }
+function mergeGeos(list){
+  const out = {pos:[],norm:[],col:[],idx:[]}; let base = 0;
+  for(const g of list){
+    out.pos.push(...g.pos); out.norm.push(...g.norm); out.col.push(...g.col);
+    const idx = g.idx || Array.from({length:g.pos.length/3},(_,i)=>i);
+    for(const i of idx) out.idx.push(i+base);
+    base += g.pos.length/3;
+  }
+  return out;
+}
+function xformGeo(g, m){
+  const pos=[], norm=[];
+  for(let i=0;i<g.pos.length;i+=3){
+    const x=g.pos[i],y=g.pos[i+1],z=g.pos[i+2];
+    pos.push(m[0]*x+m[4]*y+m[8]*z+m[12], m[1]*x+m[5]*y+m[9]*z+m[13], m[2]*x+m[6]*y+m[10]*z+m[14]);
+    const nx=g.norm[i],ny=g.norm[i+1],nz=g.norm[i+2];
+    const v=vNorm([m[0]*nx+m[4]*ny+m[8]*nz, m[1]*nx+m[5]*ny+m[9]*nz, m[2]*nx+m[6]*ny+m[10]*nz]);
+    norm.push(v[0],v[1],v[2]);
+  }
+  return {pos, norm, col:g.col?g.col.slice():new Array(pos.length).fill(1), idx:g.idx?g.idx.slice():null};
+}
+function sphereGeo(seg=14, rings=10){
+  const pos=[],norm=[],idx=[];
+  for(let r=0;r<=rings;r++){ const phi=r/rings*Math.PI, y=Math.cos(phi), rad=Math.sin(phi);
+    for(let s=0;s<=seg;s++){ const th=s/seg*TAU, x=Math.cos(th)*rad, z=Math.sin(th)*rad;
+      pos.push(x,y,z); norm.push(x,y,z); } }
+  for(let r=0;r<rings;r++) for(let s=0;s<seg;s++){
+    const a=r*(seg+1)+s, b=a+seg+1; idx.push(a,b,a+1, b,b+1,a+1); }
+  return {pos,norm,idx};
+}
+function cylGeo(seg=12, rTop=1, rBot=1){
+  const pos=[],norm=[],idx=[];
+  for(let i=0;i<=seg;i++){ const th=i/seg*TAU, c=Math.cos(th), s=Math.sin(th);
+    pos.push(c*rBot,-0.5,s*rBot, c*rTop,0.5,s*rTop);
+    const n=vNorm([c,(rBot-rTop),s]); norm.push(n[0],n[1],n[2], n[0],n[1],n[2]); }
+  for(let i=0;i<seg;i++){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
+  /* 顶盖 */
+  const topC = pos.length/3; pos.push(0,0.5,0); norm.push(0,1,0);
+  for(let i=0;i<seg;i++) idx.push(topC, i*2+3, i*2+1);
+  const botC = pos.length/3; pos.push(0,-0.5,0); norm.push(0,-1,0);
+  for(let i=0;i<seg;i++) idx.push(botC, i*2, i*2+2);
+  return {pos,norm,idx};
+}
+function coneGeo(seg=10){
+  const pos=[],norm=[],idx=[];
+  for(let i=0;i<=seg;i++){ const th=i/seg*TAU, c=Math.cos(th), s=Math.sin(th);
+    pos.push(c,0,s, 0,1,0);
+    const n=vNorm([c,0.55,s]); norm.push(n[0],n[1],n[2], n[0],n[1],n[2]); }
+  for(let i=0;i<seg;i++){ const a=i*2; idx.push(a,a+2,a+1); }
+  return {pos,norm,idx};
+}
+function boxGeo(){
+  const F=[[[0,0,1],[1,0,0],[0,1,0]],[[0,0,-1],[-1,0,0],[0,1,0]],[[1,0,0],[0,0,-1],[0,1,0]],
+           [[-1,0,0],[0,0,1],[0,1,0]],[[0,1,0],[1,0,0],[0,0,-1]],[[0,-1,0],[1,0,0],[0,0,1]]];
+  const pos=[],norm=[],idx=[];
+  F.forEach(([n,u,v],fi)=>{
+    for(const [a,b] of [[-0.5,-0.5],[0.5,-0.5],[0.5,0.5],[-0.5,0.5]]){
+      pos.push(n[0]*0.5+u[0]*a+v[0]*b, n[1]*0.5+u[1]*a+v[1]*b, n[2]*0.5+u[2]*a+v[2]*b);
+      norm.push(n[0],n[1],n[2]); }
+    const b0=fi*4; idx.push(b0,b0+1,b0+2, b0,b0+2,b0+3);
+  });
+  return {pos,norm,idx};
+}
+function torusGeo(seg=18, tubeSeg=9, R=1, r=0.32){
+  const pos=[],norm=[],idx=[];
+  for(let i=0;i<=seg;i++){ const th=i/seg*TAU, cx=Math.cos(th)*R, cy=Math.sin(th)*R;
+    for(let j=0;j<=tubeSeg;j++){ const ph=j/tubeSeg*TAU;
+      const nx=Math.cos(th)*Math.cos(ph), ny=Math.sin(th)*Math.cos(ph), nz=Math.sin(ph);
+      pos.push(cx+nx*r, cy+ny*r, nz*r); norm.push(nx,ny,nz); } }
+  for(let i=0;i<seg;i++) for(let j=0;j<tubeSeg;j++){
+    const a=i*(tubeSeg+1)+j, b=a+tubeSeg+1; idx.push(a,b,a+1, b,b+1,a+1); }
+  return {pos,norm,idx};
+}
+/* 单板：圆头圆尾、板头上翘、顶面条纹，全部顶点色。本地坐标 x=板宽 y=上 z=板尾方向 */
+function boardGeo(){
+  const N=22, pos=[],norm=[],col=[],idx=[];
+  const teal=hex('#17657a'), orange=hex('#e8641e'), cream=hex('#e8ddc8'), dark=hex('#0e3d4a');
+  const prof=t=>{ /* t: -1 板头 .. 1 板尾 */
+    const w=0.145*Math.pow(Math.max(0,1-Math.pow(Math.abs(t),3.2)),0.42)+0.012;
+    const up=t<-0.72? Math.pow((-t-0.72)/0.28,2)*0.13 : (t>0.8? Math.pow((t-0.8)/0.2,2)*0.055 : 0);
+    return {w, y:0.018+up, z:t*0.78};
+  };
+  const ring=[];
+  for(let i=0;i<=N;i++){ const t=-1+2*i/N, p=prof(t); ring.push(p);
+    /* 每站 4 点：左上 右上 右下 左下 */
+    const pts=[[-p.w,p.y],[p.w,p.y],[p.w*0.94,p.y-0.032],[-p.w*0.94,p.y-0.032]];
+    const nms=[[-0.25,1],[0.25,1],[0.7,-0.4],[-0.7,-0.4]];
+    pts.forEach(([x,y],k)=>{
+      pos.push(x,y,p.z);
+      const n=vNorm([nms[k][0],nms[k][1], t<-0.72?0.55:0]); norm.push(n[0],n[1],n[2]);
+      let c = k<2? teal : dark;
+      if (k<2 && Math.abs(x)<0.05) c=orange;
+      if (k<2 && t<-0.86) c=orange;
+      if (k<2 && Math.abs(Math.abs(t)-0.42)<0.05) c=cream;
+      col.push(c[0],c[1],c[2]);
+    });
+  }
+  for(let i=0;i<N;i++) for(let k=0;k<4;k++){
+    const a=i*4+k, b=i*4+(k+1)%4, c=a+4, d=b+4; idx.push(a,c,b, b,c,d);
+  }
+  return {pos,norm,col,idx};
+}
+const GEO = {
+  sphere: makeVAO(()=>colored(sphereGeo(20,14),[1,1,1])),
+  cyl:    makeVAO(()=>colored(cylGeo(16),[1,1,1])),
+  taper:  makeVAO(()=>colored(cylGeo(18,0.70,1),[1,1,1])),
+  box:    makeVAO(()=>colored(boxGeo(),[1,1,1])),
+  torus:  makeVAO(()=>colored(torusGeo(),[1,1,1])),
+  board:  makeVAO(boardGeo),
+};
+/* 云杉：树干 + 四层锥，锥尖挂雪（顶点色） */
+function treeGeo(){
+  const trunk = colored(xformGeo(cylGeo(7), mMul(mTrans(0,0.55,0), mScale(0.09,1.1,0.09))), hex('#4a3527'));
+  const parts=[trunk];
+  const layers=[[1.02,0.42,1.35],[0.88,1.08,1.3],[0.74,1.72,1.22],[0.58,2.34,1.12],[0.42,2.92,1.0],[0.26,3.44,0.92]];
+  layers.forEach(([r,y,h],li)=>{
+    const cone = coneGeo(11);
+    for(let i=0;i<cone.pos.length;i+=3){
+      if (cone.pos[i+1] < 0.5){ /* 枝裙边缘不规则下垂 */
+        const j = 0.86 + hash1(i*0.61+li*7.3)*0.30;
+        cone.pos[i]*=j; cone.pos[i+2]*=j;
+        cone.pos[i+1] -= hash1(i*1.13+li)*0.10;
+      }
+    }
+    const g = xformGeo(cone, mMul(mTrans((hash1(li*3.1)-0.5)*0.07,y,(hash1(li*5.7)-0.5)*0.07), mScale(r,h,r)));
+    const base = hex('#0e2822'), snow = hex('#b9cfe6');
+    g.col = new Array(g.pos.length);
+    for(let i=0;i<g.pos.length;i+=3){
+      const t = clamp((g.pos[i+1]-y)/h,0,1);
+      const dust = smooth(0.5,1,t)*0.34 + hash1(i*0.37+li)*0.08;
+      const c = mix3(base, snow, clamp(dust,0,0.8));
+      g.col[i]=c[0]; g.col[i+1]=c[1]; g.col[i+2]=c[2];
+    }
+    parts.push(g);
+  });
+  return mergeGeos(parts);
+}
+const treeVAO = makeVAO(treeGeo);
+/* 石头：压扁的二十面体感球体，顶部积雪 */
+function rockGeo(){
+  const g = sphereGeo(13,10);
+  for(let i=0;i<g.pos.length;i+=3){
+    const j = 0.82 + hash1(i*1.7)*0.36;
+    g.pos[i]*=j; g.pos[i+1]*=j*0.72; g.pos[i+2]*=j;
+  }
+  const rock=hex('#5a6472'), snow=hex('#e6eef9');
+  g.col=new Array(g.pos.length);
+  for(let i=0;i<g.pos.length;i+=3){
+    const c = mix3(rock, snow, smooth(0.15,0.62,g.pos[i+1]));
+    g.col[i]=c[0];g.col[i+1]=c[1];g.col[i+2]=c[2];
+  }
+  return g;
+}
+const rockVAO = makeVAO(rockGeo);
+/* 远山脊：环形锯齿带 */
+function ridgeGeo(radius, baseH, peakH, seed, colLow, colHigh){
+  const seg=180, pos=[],norm=[],col=[],idx=[];
+  for(let i=0;i<=seg;i++){
+    const th=i/seg*TAU;
+    const n = Math.abs(Math.sin(th*7+seed))*0.55 + Math.abs(Math.sin(th*13+seed*2.1))*0.3 + Math.abs(Math.sin(th*29+seed*4.7))*0.15;
+    const h = baseH + Math.pow(n,1.4)*peakH;
+    const x=Math.sin(th)*radius, z=-Math.cos(th)*radius;
+    pos.push(x,-30,z, x,h,z);
+    norm.push(0,1,0, 0,1,0);
+    col.push(...colLow, ...colHigh);
+  }
+  for(let i=0;i<seg;i++){ const a=i*2; idx.push(a,a+1,a+2, a+1,a+3,a+2); }
+  return {pos,norm,col,idx};
+}
+const ridgeFar  = makeVAO(()=>ridgeGeo(680, 10, 80, 1.3, hex('#1d3050'), hex('#4a6a94')));
+const ridgeNear = makeVAO(()=>ridgeGeo(430, 2, 46, 4.9, hex('#16283f'), hex('#3d5c84')));
+
+/* 地形网格（只存参数，高度在着色器里算） */
+let terrVAO=null, terrCount=0;
+function buildTerrain(){
+  const q=QUALITY[cfg.q], nx=q.terrX, nz=q.terrZ;
+  const pos=new Float32Array(nx*nz*3), idx=[];
+  let p=0;
+  for(let j=0;j<nz;j++) for(let i=0;i<nx;i++){
+    pos[p++]=i/(nx-1)*2-1; pos[p++]=j/(nz-1); pos[p++]=0;
+  }
+  for(let j=0;j<nz-1;j++) for(let i=0;i<nx-1;i++){
+    const a=j*nx+i, b=a+nx; idx.push(a,b,a+1, b,b+1,a+1);
+  }
+  if (terrVAO) gl.deleteVertexArray(terrVAO);
+  terrVAO=gl.createVertexArray(); gl.bindVertexArray(terrVAO);
+  const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,pos,gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,0,0);
+  /* 深度程序共用同一 VAO：1/2 号属性给常量 */
+  gl.disableVertexAttribArray(1); gl.vertexAttrib3f(1,0,1,0);
+  gl.disableVertexAttribArray(2); gl.vertexAttrib3f(2,1,1,1);
+  gl.disableVertexAttribArray(3); gl.vertexAttrib4f(3,0,0,0,1);
+  gl.disableVertexAttribArray(4); gl.vertexAttrib4f(4,0,0,1,0);
+  const ib=gl.createBuffer(); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER,ib);
+  gl.bufferData(gl.ELEMENT_ARRAY_BUFFER,new Uint32Array(idx),gl.STATIC_DRAW);
+  terrCount=idx.length;
+  gl.bindVertexArray(null);
+}
+/* 实例缓冲（树/石共用，动态更新） */
+const MAXINST=520;
+const instBuf1=gl.createBuffer(), instBuf2=gl.createBuffer();
+function bindInst(vao){
+  gl.bindVertexArray(vao);
+  gl.bindBuffer(gl.ARRAY_BUFFER,instBuf1);
+  gl.bufferData(gl.ARRAY_BUFFER,MAXINST*16,gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(3); gl.vertexAttribPointer(3,4,gl.FLOAT,false,0,0); gl.vertexAttribDivisor(3,1);
+  gl.bindBuffer(gl.ARRAY_BUFFER,instBuf2);
+  gl.bufferData(gl.ARRAY_BUFFER,MAXINST*16,gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(4); gl.vertexAttribPointer(4,4,gl.FLOAT,false,0,0); gl.vertexAttribDivisor(4,1);
+  gl.bindVertexArray(null);
+}
+bindInst(treeVAO.vao); bindInst(rockVAO.vao);
+/* 人物部件 VAO 上把实例属性设为常量（缩放1） */
+for(const g of Object.values(GEO)){
+  gl.bindVertexArray(g.vao);
+  gl.disableVertexAttribArray(3); gl.vertexAttrib4f(3,0,0,0,1);
+  gl.disableVertexAttribArray(4); gl.vertexAttrib4f(4,0,0.5,1,0);
+  gl.bindVertexArray(null);
+}
+/* 全屏三角形 */
+const skyVAO=(()=>{ const v=gl.createVertexArray(); gl.bindVertexArray(v);
+  const b=gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER,b);
+  gl.bufferData(gl.ARRAY_BUFFER,new Float32Array([-1,-1,3,-1,-1,3]),gl.STATIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,2,gl.FLOAT,false,0,0);
+  gl.bindVertexArray(null); return v; })();
+
+/* 阴影贴图 */
+let shadowTex=null, shadowFBO=null, shadowSize=0;
+function buildShadow(){
+  const size=QUALITY[cfg.q].shadow;
+  if (size===shadowSize && shadowTex) return;
+  shadowSize=size;
+  if (shadowTex) gl.deleteTexture(shadowTex);
+  if (shadowFBO) gl.deleteFramebuffer(shadowFBO);
+  shadowTex=gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  gl.texImage2D(gl.TEXTURE_2D,0,gl.DEPTH_COMPONENT24,size,size,0,gl.DEPTH_COMPONENT,gl.UNSIGNED_INT,null);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MIN_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_MAG_FILTER,gl.NEAREST);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_S,gl.CLAMP_TO_EDGE);
+  gl.texParameteri(gl.TEXTURE_2D,gl.TEXTURE_WRAP_T,gl.CLAMP_TO_EDGE);
+  shadowFBO=gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER,shadowFBO);
+  gl.framebufferTexture2D(gl.FRAMEBUFFER,gl.DEPTH_ATTACHMENT,gl.TEXTURE_2D,shadowTex,0);
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+}
+buildTerrain(); buildShadow();
+/* ---------------- 天光：晨光到夕阳慢慢流动 ----------------
+   一个周期 240 秒：晨光 → 上午 → 午后 → 夕阳 → 回到晨光。
+   太阳始终低低地挂在前方，雪雾才会被照亮。 */
+const PALETTES = [
+  /* phase, sunAz, sunEl, sunCol, skyCol, horizonCol, fogCol, exposure */
+  {az:-0.38, el:0.17, sun:hex('#ffa257'), sky:hex('#274a7c'), hor:hex('#f2a65e'), fog:hex('#8fa5bd'), exp:1.02}, /* 晨光 */
+  {az:-0.14, el:0.40, sun:hex('#ffe0ae'), sky:hex('#35679f'), hor:hex('#cfe2f2'), fog:hex('#aebfd2'), exp:1.0},  /* 上午 */
+  {az: 0.16, el:0.36, sun:hex('#ffd08a'), sky:hex('#2f5d8f'), hor:hex('#eac493'), fog:hex('#a8b2b4'), exp:1.0},  /* 午后 */
+  {az: 0.40, el:0.14, sun:hex('#ff8438'), sky:hex('#243d68'), hor:hex('#f28a4e'), fog:hex('#a89a94'), exp:1.05}, /* 夕阳 */
+];
+let phase = 0.04;                     /* 从晨光开始 */
+const urlPhase = new URLSearchParams(location.search).get('phase');
+if (urlPhase !== null) phase = clamp(parseFloat(urlPhase)||0, 0, 0.999);
+let phaseHold = urlPhase !== null;
+function environment(camPos, time){
+  const n=PALETTES.length, f=phase*n, i=Math.floor(f)%n, j=(i+1)%n, t=f-Math.floor(f);
+  const tt=t*t*(3-2*t), A=PALETTES[i], B=PALETTES[j];
+  const az=lerp(A.az,B.az,tt), el=lerp(A.el,B.el,tt);
+  return {
+    sunDir:[Math.sin(az)*Math.cos(el), Math.sin(el), -Math.cos(az)*Math.cos(el)],
+    sunCol:mix3(A.sun,B.sun,tt), skyCol:mix3(A.sky,B.sky,tt),
+    horizonCol:mix3(A.hor,B.hor,tt), fogCol:mix3(A.fog,B.fog,tt),
+    exposure:lerp(A.exp,B.exp,tt), camPos, time,
+  };
+}
+
+/* ---------------- 玩家状态与物理 ---------------- */
+const P = {
+  px:0, dist:0, speed:11, heading:0, lean:0, steer:0,
+  airY:0, vy:0, grounded:true, crouch:0, holding:false, holdTime:0,
+  carve:0, touched:false, time:0,
+};
+P.px = centerX(0);
+const input = {id:null, lastX:0, steerTarget:0, keys:{}};
+function pressStart(x){
+  if (input.id !== null) return;
+  input.id = 1; input.lastX = x; P.holding = true; P.holdTime = 0; P.touched = true;
+  hideTitle(); startAudio();
+}
+function pressMove(x){
+  if (input.id === null) return;
+  const dx = x - input.lastX; input.lastX = x;
+  input.steerTarget = clamp(input.steerTarget + dx*0.006, -1, 1);
+}
+function pressEnd(){
+  if (input.id === null) return;
+  input.id = null; P.holding = false;
+  if (P.grounded && P.holdTime > 0.12){
+    P.vy = 3.6 + 5.2*P.crouch; P.grounded = false; P.airY = 0.02;
+    burst(26, 0.5); whoosh();
+  }
+  input.steerTarget = 0;
+}
+canvas.addEventListener('pointerdown', e=>{ e.preventDefault(); canvas.setPointerCapture(e.pointerId); pressStart(e.clientX); });
+canvas.addEventListener('pointermove', e=>{ if (e.isPrimary) pressMove(e.clientX); });
+canvas.addEventListener('pointerup', e=>{ if (e.isPrimary) pressEnd(); });
+canvas.addEventListener('pointercancel', ()=>pressEnd());
+addEventListener('keydown', e=>{ input.keys[e.key.toLowerCase()]=true;
+  if (e.key===' ' && !e.repeat){ P.holding=true; P.holdTime=0; P.touched=true; hideTitle(); startAudio(); } });
+addEventListener('keyup', e=>{ input.keys[e.key.toLowerCase()]=false;
+  if (e.key===' '){ P.holding=false;
+    if (P.grounded && P.holdTime>0.12){ P.vy=3.6+5.2*P.crouch; P.grounded=false; P.airY=0.02; burst(26,0.5); whoosh(); } } });
+addEventListener('contextmenu', e=>e.preventDefault());
+let titleHidden=false;
+function hideTitle(){ if (titleHidden) return; titleHidden=true;
+  document.getElementById('title').style.opacity='0';
+  setTimeout(()=>document.getElementById('hint').style.opacity='0', 2600);
+}
+
+const prevOrigin = {px:P.px, dist:0, gy:rollH(P.px,0)};
+function stepPhysics(dt){
+  P.time += dt;
+  if (!phaseHold) phase = (phase + dt/240) % 1;
+  /* 转向：没人碰时自己画 S 弯（吸引画面），碰了听手指的 */
+  let steer;
+  if (!P.touched) steer = Math.sin(P.time*0.42)*0.85;
+  else if (input.keys['arrowleft']||input.keys['a']) steer = -1;
+  else if (input.keys['arrowright']||input.keys['d']) steer = 1;
+  else steer = input.steerTarget;
+  input.steerTarget *= Math.pow(0.12, dt);        /* 松手后转向慢慢回正 */
+  P.steer += (steer - P.steer) * Math.min(1, dt*7);
+  const turnRate = P.steer * (1.55 - clamp(P.speed,0,30)*0.016) * (P.grounded?1:0.35);
+  P.heading = clamp(P.heading + turnRate*dt, -1.12, 1.12);
+  if (Math.abs(P.steer) < 0.08) P.heading *= Math.pow(0.55, dt);
+  P.lean += ((P.heading*0.85 + P.steer*0.35) - P.lean) * Math.min(1, dt*6);
+  /* 下蹲 */
+  if (P.holding) P.holdTime += dt;
+  P.crouch += ((P.holding?1:0) - P.crouch) * Math.min(1, dt*(P.holding?4.5:9));
+  /* 速度：坡度加速，下蹲加速，刻滑减速，风阻封顶 */
+  const carveScrub = Math.abs(Math.sin(P.heading));
+  let acc = 6.4*Math.cos(P.heading) + 3.6*P.crouch*(P.grounded?1:0)
+          - 0.0115*P.speed*P.speed - 2.6*carveScrub*carveScrub*(P.grounded?1:0);
+  P.speed = clamp(P.speed + acc*dt, 7, 29);
+  const vx = Math.sin(P.heading)*P.speed, vs = Math.cos(P.heading)*P.speed;
+  P.px += vx*dt; P.dist += vs*dt;
+  /* 谷地边缘的雪墙把人 gently 推回来，不撞墙 */
+  const d = P.px - centerX(P.dist);
+  if (Math.abs(d) > 16){ P.px -= Math.sign(d)*(Math.abs(d)-16)*Math.min(1,dt*2.2);
+    P.heading -= Math.sign(d)*dt*0.8; }
+  /* 腾空 */
+  if (!P.grounded){
+    P.vy -= 17.5*dt; P.airY += P.vy*dt;
+    if (P.airY <= 0){ P.airY=0; P.grounded=true; burst(90,1); thump(); P.speed*=0.97; }
+  }
+  P.carve = P.grounded ? clamp(Math.abs(turnRate)*0.75 + carveScrub*0.55, 0, 1.4) : 0;
+  /* 世界相对玩家的位移，粒子跟着挪 */
+  const gy = -SLOPE*P.dist + rollH(P.px,P.dist);
+  const shift = [-(P.px-prevOrigin.px), -(gy-prevOrigin.gy), (P.dist-prevOrigin.dist)];
+  prevOrigin.px=P.px; prevOrigin.dist=P.dist; prevOrigin.gy=gy;
+  return shift;
+}
+
+/* ---------------- 树与石头：按路段确定性生成，循环回收 ---------------- */
+let trees=[], rocks=[], lastChunk=-999;
+function refreshScatter(){
+  const chunk = Math.floor(P.dist/12);
+  if (chunk === lastChunk) return;
+  lastChunk = chunk;
+  trees=[]; rocks=[];
+  const q=QUALITY[cfg.q];
+  const s0=P.dist-24, s1=P.dist+245;
+  for(let s=s0; s<s1; s+=3.1){
+    const cx=centerX(s);
+    for(const side of [-1,1]){
+      const h1=hash1(Math.floor(s*2.7)*3.1+side*17.3);
+      if (h1 < 0.34) continue;                       /* 疏密有致 */
+      const off = 9.6 + Math.pow(hash1(s*1.31+side*7.7),1.4)*30;
+      const x = cx + side*off + (hash1(s*2.9+side)-0.5)*3;
+      const sc = 1.25 + hash1(s*4.3+side*3)*1.9;
+      trees.push({x, s:s+(hash1(s*5.1)-0.5)*2.4, sc, rot:hash1(s*6.7)*TAU, tint:hash1(s*8.3)});
+      if (trees.length >= q.trees) break;
+    }
+    if (trees.length >= q.trees) break;
+  }
+  for(let s=s0+6; s<s1; s+=17){
+    const h=hash1(Math.floor(s)*1.93);
+    if (h<0.45) continue;
+    const side=h<0.72?-1:1;
+    rocks.push({x:centerX(s)+side*(6.5+hash1(s*3.3)*16), s, sc:0.5+hash1(s*7.1)*1.5,
+                rot:hash1(s*9.7)*TAU, tint:hash1(s*2.2), flat:0.55+hash1(s*4.9)*0.4});
+  }
+}
+function fillInstances(list, withFlat, camPos){
+  const a=new Float32Array(MAXINST*4), b=new Float32Array(MAXINST*4);
+  const n=Math.min(list.length, MAXINST);
+  for(let i=0;i<n;i++){ const t=list[i];
+    const rx=t.x-P.px, rz=-(t.s-P.dist);
+    a[i*4]=rx; a[i*4+1]=groundY(t.x,t.s,P.px,P.dist)-0.15; a[i*4+2]=rz; a[i*4+3]=t.sc;
+    if (camPos){ /* 挡在镜头和人之间的树直接消失，影子另算不碍事 */
+      const cx=camPos[0], cz=camPos[2];
+      const segLen2=cx*cx+cz*cz||1;
+      const tt=clamp(((rx-cx)*(-cx)+(rz-cz)*(-cz))/segLen2,0,1);
+      const dx=rx-(cx-cx*tt), dz=rz-(cz-cz*tt);
+      const camD=Math.hypot(rx-cx,rz-cz);
+      a[i*4+3]*=smooth(3.5,9.5,camD);
+      if (tt>0.02&&tt<0.98&&Math.hypot(dx,dz)<2.4) a[i*4+3]=0.0001;
+    }
+    b[i*4]=t.rot; b[i*4+1]=t.tint; b[i*4+2]=withFlat?t.flat:1; b[i*4+3]=0;
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,instBuf1); gl.bufferSubData(gl.ARRAY_BUFFER,0,a.subarray(0,n*4));
+  gl.bindBuffer(gl.ARRAY_BUFFER,instBuf2); gl.bufferSubData(gl.ARRAY_BUFFER,0,b.subarray(0,n*4));
+  return n;
+}
+
+/* ---------------- 粒子：雪雾 + 雪粒 + 空中飘雪 ---------------- */
+function makeParticles(max){
+  return {max, n:0, pos:new Float32Array(max*3), vel:new Float32Array(max*3),
+          life:new Float32Array(max), maxLife:new Float32Array(max),
+          size:new Float32Array(max), grow:new Float32Array(max), warm:new Float32Array(max),
+          buf:gl.createBuffer(), vao:null};
+}
+function particleVAO(sys){
+  const v=gl.createVertexArray(); gl.bindVertexArray(v);
+  gl.bindBuffer(gl.ARRAY_BUFFER,sys.buf);
+  gl.bufferData(gl.ARRAY_BUFFER,sys.max*7*4,gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,28,0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,4,gl.FLOAT,false,28,12);
+  gl.bindVertexArray(null); sys.vao=v;
+}
+let mist, grains, snowfall;
+function buildParticles(){
+  const q=QUALITY[cfg.q];
+  mist=makeParticles(Math.floor(q.spray*0.55)); particleVAO(mist);
+  grains=makeParticles(Math.floor(q.spray*0.45)); particleVAO(grains);
+  snowfall=makeParticles(q.snow); particleVAO(snowfall);
+  for(let i=0;i<snowfall.max;i++){
+    snowfall.pos[i*3]=(Math.random()-0.5)*52;
+    snowfall.pos[i*3+1]=Math.random()*34-4;
+    snowfall.pos[i*3+2]=-Math.random()*62+10;
+    snowfall.life[i]=1; snowfall.maxLife[i]=1;
+    snowfall.size[i]=0.11+Math.random()*0.11;
+    snowfall.warm[i]=Math.random();
+  }
+  snowfall.n=snowfall.max;
+}
+buildParticles();
+function spawn(sys,x,y,z,vx,vy,vz,life,size,grow,warm){
+  if (sys.n>=sys.max) return;
+  const i=sys.n++;
+  sys.pos.set([x,y,z],i*3); sys.vel.set([vx,vy,vz],i*3);
+  sys.life[i]=life; sys.maxLife[i]=life; sys.size[i]=size; sys.grow[i]=grow; sys.warm[i]=warm;
+}
+function boardFrame(){
+  const F=[Math.sin(P.heading),0,-Math.cos(P.heading)];       /* 板头方向（渲染空间） */
+  const S=[Math.cos(P.heading),0,Math.sin(P.heading)];        /* 右手边 */
+  return {F,S};
+}
+function emitSpray(dt){
+  if (!P.grounded || P.carve<0.14) return;
+  const {F,S}=boardFrame();
+  const outside = -Math.sign(P.lean||P.heading||1);           /* 雪往转弯外侧扬 */
+  const rate = P.carve * clamp(P.speed/16,0.5,1.7);
+  let nMist = rate*300*dt, nGrain = rate*820*dt;
+  const emit=(count,sys,spd,up,size,grow,life)=>{
+    let c=Math.floor(count)+(Math.random()<count%1?1:0);
+    while(c-->0){
+      const along=(Math.random()-0.75)*1.1;
+      const x=F[0]*along + S[0]*outside*0.30, z=F[2]*along + S[2]*outside*0.30;
+      const o=outside*(0.7+Math.random()*2.3)*spd;
+      const back=-(0.4+Math.random()*2.0)*spd;
+      spawn(sys, x, 0.06+Math.random()*0.12, z,
+        F[0]*back+S[0]*o+(Math.random()-0.5)*0.8,
+        (1.0+Math.random()*3.1)*up,
+        F[2]*back+S[2]*o+(Math.random()-0.5)*0.8,
+        life*(0.65+Math.random()*0.7), size*(0.7+Math.random()*0.7), grow, Math.random());
+    }
+  };
+  emit(nMist, mist, 1.05, 1.0, 0.19, 0.85, 0.68);
+  emit(nGrain, grains, 1.3, 1.25, 0.05, 0.35, 0.62);
+}
+function burst(count, power){
+  const {F,S}=boardFrame();
+  for(let i=0;i<count;i++){
+    const a=Math.random()*TAU, r=(0.5+Math.random()*2.2)*power;
+    spawn(i%3?grains:mist, (Math.random()-0.5)*0.8, 0.08, (Math.random()-0.5)*0.8,
+      Math.cos(a)*r - F[0]*1.5, (1+Math.random()*2.6)*power, Math.sin(a)*r - F[2]*1.5,
+      0.7+Math.random()*0.8, i%3?0.05:0.4, i%3?0.4:1.6, Math.random());
+  }
+}
+function updateParticles(sys, dt, shift, gravity, drag, alphaMax){
+  let w=0;
+  for(let i=0;i<sys.n;i++){
+    sys.life[i]-=dt;
+    if (sys.life[i]<=0) continue;
+    const i3=i*3;
+    sys.vel[i3+1]-=gravity*dt;
+    const dr=Math.pow(drag,dt);
+    sys.vel[i3]*=dr; sys.vel[i3+1]*=dr; sys.vel[i3+2]*=dr;
+    sys.pos[i3]  +=sys.vel[i3]*dt   + shift[0];
+    sys.pos[i3+1]+=sys.vel[i3+1]*dt + shift[1];
+    sys.pos[i3+2]+=sys.vel[i3+2]*dt + shift[2];
+    const gy = groundY(P.px+sys.pos[i3], P.dist-sys.pos[i3+2], P.px, P.dist) + 0.05;
+    if (sys.pos[i3+1] < gy){ sys.pos[i3+1]=gy; if (sys.vel[i3+1]<0) sys.vel[i3+1]*=-0.12; }
+    if (w!==i){
+      sys.pos.copyWithin(w*3,i3,i3+3); sys.vel.copyWithin(w*3,i3,i3+3);
+      sys.life[w]=sys.life[i]; sys.maxLife[w]=sys.maxLife[i];
+      sys.size[w]=sys.size[i]; sys.grow[w]=sys.grow[i]; sys.warm[w]=sys.warm[i];
+    }
+    w++;
+  }
+  sys.n=w;
+  const out=new Float32Array(sys.n*7);
+  for(let i=0;i<sys.n;i++){
+    const t=1-sys.life[i]/sys.maxLife[i];
+    out.set([sys.pos[i*3],sys.pos[i*3+1],sys.pos[i*3+2],
+             sys.size[i]*(1+sys.grow[i]*t),
+             alphaMax*Math.sin(Math.PI*clamp(t,0,1))**0.7,
+             sys.warm[i], i*0.618], i*7);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,sys.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,out);
+}
+function updateSnowfall(dt, shift, camPos){
+  const windX = Math.sin(P.time*0.23)*1.6 - P.steer*1.2, windZ = 2.2;
+  const out=new Float32Array(snowfall.n*7);
+  for(let i=0;i<snowfall.n;i++){
+    const i3=i*3;
+    snowfall.pos[i3]  += (windX + Math.sin(P.time*1.7+i)*0.55)*dt + shift[0]*0.92;
+    snowfall.pos[i3+1]+= (-1.05 - (i%5)*0.16)*dt + shift[1]*0.92;
+    snowfall.pos[i3+2]+= windZ*dt + shift[2]*0.92;
+    /* 在相机周围的盒子里循环 */
+    let x=snowfall.pos[i3]-camPos[0], y=snowfall.pos[i3+1]-camPos[1], z=snowfall.pos[i3+2]-camPos[2];
+    x=((x+26)%52+52)%52-26; y=((y+6)%38+38)%38-6; z=((z+52)%62+62)%62-52;
+    snowfall.pos[i3]=camPos[0]+x; snowfall.pos[i3+1]=camPos[1]+y; snowfall.pos[i3+2]=camPos[2]+z;
+    const d=Math.hypot(x,y,z);
+    out.set([snowfall.pos[i3],snowfall.pos[i3+1],snowfall.pos[i3+2],
+             snowfall.size[i], clamp(1.2-d/40,0,1)*0.95, snowfall.warm[i], i*0.37], i*7);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,snowfall.buf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,out);
+}
+
+/* ---------------- 雪痕 ---------------- */
+const trackPts=[];   /* {x,s,heading,age} */
+let lastTrackS=-99;
+const trackBuf=gl.createBuffer();
+const trackVAO=(()=>{ const v=gl.createVertexArray(); gl.bindVertexArray(v);
+  gl.bindBuffer(gl.ARRAY_BUFFER,trackBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, 1600*6*4, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindVertexArray(null); return v; })();
+function updateTrack(dt){
+  if (P.grounded && P.dist-lastTrackS>0.32){
+    lastTrackS=P.dist;
+    trackPts.push({x:P.px,s:P.dist,heading:P.heading,age:0,carve:P.carve});
+    if (trackPts.length>760) trackPts.shift();
+  }
+  for(const t of trackPts) t.age+=dt;
+  while(trackPts.length && (trackPts[0].age>26 || P.dist-trackPts[0].s>190)) trackPts.shift();
+  const verts=[];
+  for(let i=0;i<trackPts.length;i++){
+    const t=trackPts[i];
+    const sx=Math.cos(t.heading), sz=Math.sin(t.heading);   /* 右手边（世界 x / s 分量） */
+    const w=0.115+0.07*clamp(t.carve,0,1);
+    const fade=clamp(1-t.age/26,0,1)*clamp(1-(P.dist-t.s)/190,0,1)*clamp((P.dist-t.s)/7.0,0,1);
+    for(const side of [-1,1]){
+      const x=t.x+sx*w*side, s=t.s-sz*w*side;
+      verts.push(x-P.px, groundY(x,s,P.px,P.dist)+0.035, -(s-P.dist), side, fade, 1);
+    }
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,trackBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(verts));
+  return trackPts.length*2;
+}
+/* ---------------- 声音：全部合成 ----------------
+   板刃擦雪 = 宽频沙沙声 + 窄带吱吱声，颗粒感来自快速抖动；
+   风声随速度涨落，腾空时板声消失、只剩风。 */
+let AC=null, windGain, windFilter, carveGain, carveFilter, hissGain, masterGain;
+function startAudio(){
+  if (AC || !cfg.sound) { if (AC && AC.state==='suspended') AC.resume(); return; }
+  try{
+    AC = new (window.AudioContext||window.webkitAudioContext)();
+    masterGain = AC.createGain(); masterGain.gain.value = 0.9; masterGain.connect(AC.destination);
+    const len = AC.sampleRate*2, buf = AC.createBuffer(1,len,AC.sampleRate), d = buf.getChannelData(0);
+    let last=0;
+    for(let i=0;i<len;i++){ const w=Math.random()*2-1; last=(last+0.02*w)/1.02; d[i]=(last*3.2+w*0.35)*0.6; }
+    function noiseSrc(){ const s=AC.createBufferSource(); s.buffer=buf; s.loop=true; s.start(); return s; }
+    windFilter=AC.createBiquadFilter(); windFilter.type='lowpass'; windFilter.frequency.value=520; windFilter.Q.value=0.6;
+    windGain=AC.createGain(); windGain.gain.value=0;
+    noiseSrc().connect(windFilter); windFilter.connect(windGain); windGain.connect(masterGain);
+    carveFilter=AC.createBiquadFilter(); carveFilter.type='bandpass'; carveFilter.frequency.value=1250; carveFilter.Q.value=5.5;
+    carveGain=AC.createGain(); carveGain.gain.value=0;
+    noiseSrc().connect(carveFilter); carveFilter.connect(carveGain); carveGain.connect(masterGain);
+    const lfo=AC.createOscillator(); lfo.frequency.value=23;
+    const lfoG=AC.createGain(); lfoG.gain.value=0.012;
+    lfo.connect(lfoG); lfoG.connect(carveGain.gain); lfo.start();
+    const hissF=AC.createBiquadFilter(); hissF.type='highpass'; hissF.frequency.value=3200;
+    hissGain=AC.createGain(); hissGain.gain.value=0;
+    noiseSrc().connect(hissF); hissF.connect(hissGain); hissGain.connect(masterGain);
+  }catch(e){ AC=null; }
+}
+let audioTick=0;
+function updateAudio(dt){
+  if (!AC || AC.state!=='running') return;
+  audioTick+=dt; if (audioTick<0.08) return; audioTick=0;
+  const t=AC.currentTime, sp=P.speed/29;
+  windGain.gain.setTargetAtTime(cfg.sound? 0.03+sp*sp*0.30+(P.grounded?0:0.10):0, t, 0.12);
+  windFilter.frequency.setTargetAtTime(380+sp*1150, t, 0.15);
+  const cv = P.grounded? clamp(P.carve,0,1.2):0;
+  carveGain.gain.setTargetAtTime(cfg.sound? cv*0.16:0, t, 0.06);
+  carveFilter.frequency.setTargetAtTime(850+cv*1500+sp*500, t, 0.08);
+  hissGain.gain.setTargetAtTime(cfg.sound? (P.grounded?0.012+cv*0.05:0):0, t, 0.08);
+}
+function thump(){
+  if (!AC || !cfg.sound) return;
+  const t=AC.currentTime, o=AC.createOscillator(), g=AC.createGain();
+  o.type='sine'; o.frequency.setValueAtTime(86,t); o.frequency.exponentialRampToValueAtTime(42,t+0.22);
+  g.gain.setValueAtTime(0.32,t); g.gain.exponentialRampToValueAtTime(0.001,t+0.26);
+  o.connect(g); g.connect(masterGain); o.start(t); o.stop(t+0.3);
+}
+function whoosh(){
+  if (!AC || !cfg.sound) return;
+  const t=AC.currentTime;
+  windFilter.frequency.cancelScheduledValues(t);
+  windFilter.frequency.setValueAtTime(500,t);
+  windFilter.frequency.exponentialRampToValueAtTime(1900,t+0.28);
+}
+
+/* ---------------- 滑手：代码拼的人物 ---------------- */
+const COL = {
+  jacket:hex('#b23a24'), jacketDark:hex('#8e2c1b'), pants:hex('#1d5a70'),
+  beanie:hex('#e8ddc8'), skin:hex('#c98d64'), glove:hex('#26303c'),
+  boot:hex('#2b2f36'), board:hex('#1a6a7d'), boardStripe:hex('#e8641e'),
+  goggle:hex('#2a1f14'), scarf:hex('#e0a83c'), white:[1,1,1],
+};
+function limbModel(a,b,r){
+  const dir=vSub(b,a), len=Math.hypot(...dir)||0.001, y=vNorm(dir);
+  const ref=Math.abs(y[1])<0.9?[0,1,0]:[1,0,0];
+  const x=vNorm(vCross(ref,y)), z=vCross(x,y);
+  const mid=[(a[0]+b[0])/2,(a[1]+b[1])/2,(a[2]+b[2])/2];
+  return mMul(mBasis(x,y,z,mid), mScale(r,len,r));
+}
+function ballModel(p, rx,ry,rz, basis){
+  return mMul(basis?mBasis(basis[0],basis[1],basis[2],p):mTrans(p[0],p[1],p[2]), mScale(rx,ry,rz));
+}
+function riderParts(){
+  const {F,S}=boardFrame();
+  const leanA=clamp(P.lean,-1,1)*0.60;
+  const U=[S[0]*Math.sin(leanA), Math.cos(leanA), S[2]*Math.sin(leanA)];
+  const Sp=[S[0]*Math.cos(leanA), -Math.sin(leanA), S[2]*Math.cos(leanA)];
+  const air=P.airY + (P.grounded?0:0.05);
+  const pt=(f,s,u)=>[F[0]*f+Sp[0]*s+U[0]*u, air+F[1]*f+Sp[1]*s+U[1]*u, F[2]*f+Sp[2]*s+U[2]*u];
+  const crouch=P.crouch, carveDrop=clamp(P.carve,0,1)*0.07;
+  const hipU=0.84-crouch*0.30-carveDrop;
+  const hips=pt(-0.02,0.03,hipU);
+  const shoulders=pt(0.08+crouch*0.14,-0.03,hipU+0.54-crouch*0.12);
+  const headU=hipU+0.88-crouch*0.16;
+  const head=pt(0.15+crouch*0.14,0.0,headU);
+  const parts=[];
+  const add=(geo,model,color,emissive=0)=>parts.push({geo,model,color,emissive});
+  const basisFS=[F,U,Sp];               /* x=板头方向 y=上 z=胸口方向 */
+  const boardBasis=[Sp,U,[-F[0],0,-F[2]]];
+  /* 板：一体成型几何，圆头上翘带条纹 */
+  add(GEO.board, mBasis(boardBasis[0],boardBasis[1],boardBasis[2],pt(0,0,0.012)), COL.white);
+  /* 腿：大腿粗小腿细，膝盖朝胸口方向弯；靴子带固定器 */
+  for(const sgn of [1,-1]){
+    const foot=pt(0.29*sgn,0,0.11), knee=pt(0.20*sgn,0.25,0.44-crouch*0.13), hip=pt(0.13*sgn,0.02,hipU-0.02);
+    add(GEO.taper, limbModel(hip,knee,0.105), COL.pants);
+    add(GEO.taper, limbModel(knee,foot,0.082), COL.pants);
+    add(GEO.sphere, ballModel(knee,0.092,0.092,0.092), COL.pants);
+    add(GEO.sphere, ballModel(hip,0.115,0.115,0.115), COL.pants);
+    /* 裤脚收口 */
+    add(GEO.cyl, mMul(mBasis(F,U,Sp,pt(0.29*sgn,0.01,0.20)), mScale(0.085,0.10,0.085)), COL.pants);
+    /* 固定器底座 + 高背 + 绑带 */
+    add(GEO.box, mMul(mBasis(boardBasis[0],boardBasis[1],boardBasis[2],pt(0.29*sgn,0,0.045)), mScale(0.30,0.03,0.20)), COL.glove);
+    add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.29*sgn,-0.145,0.165)), mMul(mRotX(-0.28), mScale(0.15,0.19,0.032))), COL.glove);
+    /* 靴子：圆润鞋身 + 鞋头 + 鞋底 */
+    add(GEO.sphere, ballModel(pt(0.29*sgn,0.01,0.115),0.075,0.075,0.155,basisFS), COL.boot);
+    add(GEO.sphere, ballModel(pt(0.29*sgn,0.135,0.095),0.068,0.058,0.075,basisFS), COL.boot);
+    add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.29*sgn,0.02,0.052)), mScale(0.15,0.035,0.34)), COL.glove);
+    add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.29*sgn,0.0,0.17)), mScale(0.085,0.085,0.05)), COL.boardStripe);
+  }
+  /* 躯干：骨盆-腰-胸三段圆润过渡，衣摆外扩，拉链口袋 */
+  const belly=pt(0.03+crouch*0.07,0.0,hipU+0.27-crouch*0.06);
+  add(GEO.sphere, ballModel(hips,0.205,0.175,0.185,basisFS), COL.jacketDark);
+  add(GEO.taper, limbModel(pt(-0.02,0.02,hipU-0.04),belly,0.205), COL.jacket);
+  add(GEO.sphere, ballModel(belly,0.215,0.21,0.20,basisFS), COL.jacket);
+  add(GEO.taper, limbModel(belly,shoulders,0.20), COL.jacket);
+  add(GEO.sphere, ballModel(shoulders,0.235,0.185,0.20,basisFS), COL.jacket);
+  add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.05+crouch*0.10,0.195,hipU+0.30-crouch*0.07)),
+      mMul(mRotZ(0.06), mScale(0.028,0.46,0.018))), COL.jacketDark);
+  for(const sgn of [1,-1])
+    add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.05+crouch*0.10+0.13*sgn,0.175,hipU+0.16-crouch*0.05)),
+        mMul(mRotZ(0.5*sgn), mScale(0.11,0.028,0.02))), COL.jacketDark);
+  /* 背包 + 肩带 + 兜帽 */
+  const pack=pt(0.04+crouch*0.10,-0.235,hipU+0.34-crouch*0.08);
+  add(GEO.sphere, ballModel(pack,0.175,0.24,0.115,basisFS), hex('#33586b'));
+  add(GEO.sphere, ballModel(pt(0.04+crouch*0.10,-0.30,hipU+0.42-crouch*0.08),0.13,0.13,0.07,basisFS), hex('#1d3a44'));
+  add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.04+crouch*0.10,-0.325,hipU+0.30-crouch*0.08)), mScale(0.16,0.05,0.03)), COL.boardStripe);
+  for(const sgn of [1,-1])
+    add(GEO.box, mMul(mBasis(F,U,Sp,pt(0.08+crouch*0.14+0.17*sgn,0.155,hipU+0.44-crouch*0.10)),
+        mMul(mRotZ(0.22*sgn), mScale(0.055,0.30,0.025))), hex('#33586b'));
+  add(GEO.sphere, ballModel(pt(0.10+crouch*0.14,-0.14,hipU+0.62-crouch*0.13),0.13,0.12,0.09,basisFS), COL.jacketDark);
+  /* 衣领 */
+  add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.11+crouch*0.14,-0.01,hipU+0.63-crouch*0.13)), mScale(0.115,0.115,0.075)), COL.jacketDark);
+  /* 手臂：上臂粗前臂细，肩头圆润，连指手套带拇指 */
+  const swing=P.steer*0.16;
+  for(const sgn of [1,-1]){
+    const sh=pt(0.08+crouch*0.14+0.25*sgn,-0.03,hipU+0.52-crouch*0.12);
+    const el=pt((0.38+swing)*sgn,0.26,hipU+0.34-crouch*0.08);
+    const ha=pt((0.58+swing*1.6)*sgn,0.24,hipU+0.22+ (sgn<0?0.16:0) -crouch*0.05);
+    add(GEO.sphere, ballModel(sh,0.095,0.095,0.095), COL.jacket);
+    add(GEO.taper, limbModel(sh,el,0.078), COL.jacket);
+    add(GEO.sphere, ballModel(el,0.068,0.068,0.068), COL.jacket);
+    add(GEO.taper, limbModel(el,ha,0.064), COL.jacketDark);
+    add(GEO.sphere, ballModel(ha,0.070,0.088,0.075,basisFS), COL.glove);
+    const th=pt((0.58+swing*1.6)*sgn-0.045*sgn,0.225,hipU+0.20+(sgn<0?0.16:0)-crouch*0.05);
+    add(GEO.sphere, ballModel(th,0.034,0.05,0.034,basisFS), COL.glove);
+  }
+  /* 头：脖子、脸、鼻子、雪镜带+镜片、毛线帽帽檐+绒球 */
+  add(GEO.cyl, limbModel(pt(0.11+crouch*0.14,-0.01,hipU+0.60-crouch*0.13),head,0.055), COL.skin);
+  add(GEO.sphere, ballModel(head,0.135,0.148,0.135,basisFS), COL.skin);
+  add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.132,headU-0.015),0.027,0.032,0.027,basisFS), COL.skin);
+  add(GEO.torus, mMul(mBasis(F,Sp,U,pt(0.15+crouch*0.14,-0.005,headU+0.028)), mScale(0.138,0.138,0.055)), COL.glove);
+  add(GEO.sphere, ballModel(pt(0.15+crouch*0.14,0.105,headU+0.028),0.108,0.056,0.048,basisFS), hex('#7a3c10'), 0.38);
+  const hatC=[head[0]+U[0]*0.055,head[1]+U[1]*0.055,head[2]+U[2]*0.055];
+  add(GEO.sphere, ballModel(hatC,0.148,0.125,0.148,basisFS), COL.beanie);
+  add(GEO.cyl, mMul(mBasis(F,U,Sp,pt(0.15+crouch*0.14,0,headU+0.075)), mScale(0.15,0.065,0.15)), hex('#d8c9a8'));
+  const pomC=[head[0]+U[0]*0.185,head[1]+U[1]*0.185,head[2]+U[2]*0.185];
+  add(GEO.sphere, ballModel(pomC,0.052,0.052,0.052), COL.boardStripe);
+  for(let i=0;i<5;i++){
+    const a=i/5*TAU;
+    const pp=[pomC[0]+(F[0]*Math.cos(a)+Sp[0]*Math.sin(a))*0.04,
+              pomC[1]+U[1]*0.03+(F[1]*Math.cos(a)+Sp[1]*Math.sin(a))*0.04,
+              pomC[2]+(F[2]*Math.cos(a)+Sp[2]*Math.sin(a))*0.04];
+    add(GEO.sphere, ballModel(pp,0.032,0.032,0.032), COL.boardStripe);
+  }
+  return {parts, neck:pt(0.10+crouch*0.14,-0.06,hipU+0.66-crouch*0.14), F, Sp, U};
+}
+/* 围巾 */
+const scarfBuf=gl.createBuffer();
+const scarfVAO=(()=>{ const v=gl.createVertexArray(); gl.bindVertexArray(v);
+  gl.bindBuffer(gl.ARRAY_BUFFER,scarfBuf);
+  gl.bufferData(gl.ARRAY_BUFFER, 14*2*6*4, gl.DYNAMIC_DRAW);
+  gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0,3,gl.FLOAT,false,24,0);
+  gl.enableVertexAttribArray(1); gl.vertexAttribPointer(1,3,gl.FLOAT,false,24,12);
+  gl.bindVertexArray(null); return v; })();
+function scarfVerts(rider){
+  const verts=[], N=13;
+  for(let i=0;i<N;i++){
+    const t=i/(N-1);
+    const back=0.15+t*(0.55+P.speed*0.022);
+    const flutter=Math.sin(P.time*11-i*1.15)*0.055*t + Math.sin(P.time*5.3-i*0.7)*0.04*t;
+    const cx=rider.neck[0]-rider.F[0]*back*0.55 - rider.Sp[0]*(back*0.75-flutter);
+    const cy=rider.neck[1]+0.02+t*0.20+Math.sin(P.time*8-i)*0.035*t;
+    const cz=rider.neck[2]-rider.F[2]*back*0.55 - rider.Sp[2]*(back*0.75-flutter);
+    const w=0.055*(1-t*0.35);
+    verts.push(cx,cy-w,cz, -1,1,0.82+0.3*t, cx,cy+w,cz, 1,1,1.0);
+  }
+  gl.bindBuffer(gl.ARRAY_BUFFER,scarfBuf);
+  gl.bufferSubData(gl.ARRAY_BUFFER,0,new Float32Array(verts));
+  return N*2;
+}
+/* ---------------- 渲染 ---------------- */
+function mInvert(m){
+  const a=m, o=new Float32Array(16);
+  const b00=a[0]*a[5]-a[1]*a[4], b01=a[0]*a[6]-a[2]*a[4], b02=a[0]*a[7]-a[3]*a[4],
+        b03=a[1]*a[6]-a[2]*a[5], b04=a[1]*a[7]-a[3]*a[5], b05=a[2]*a[7]-a[3]*a[6],
+        b06=a[8]*a[13]-a[9]*a[12], b07=a[8]*a[14]-a[10]*a[12], b08=a[8]*a[15]-a[11]*a[12],
+        b09=a[9]*a[14]-a[10]*a[13], b10=a[9]*a[15]-a[11]*a[13], b11=a[10]*a[15]-a[11]*a[14];
+  let det=b00*b11-b01*b10+b02*b09+b03*b08-b04*b07+b05*b06;
+  if(!det) return mIdent(); det=1/det;
+  o[0]=(a[5]*b11-a[6]*b10+a[7]*b09)*det; o[1]=(a[2]*b10-a[1]*b11-a[3]*b09)*det;
+  o[2]=(a[13]*b05-a[14]*b04+a[15]*b03)*det; o[3]=(a[10]*b04-a[9]*b05-a[11]*b03)*det;
+  o[4]=(a[6]*b08-a[4]*b11-a[7]*b07)*det; o[5]=(a[0]*b11-a[2]*b08+a[3]*b07)*det;
+  o[6]=(a[14]*b02-a[12]*b05-a[15]*b01)*det; o[7]=(a[8]*b05-a[10]*b02+a[11]*b01)*det;
+  o[8]=(a[4]*b10-a[5]*b08+a[7]*b06)*det; o[9]=(a[1]*b08-a[0]*b10-a[3]*b06)*det;
+  o[10]=(a[12]*b04-a[13]*b02+a[15]*b00)*det; o[11]=(a[9]*b02-a[8]*b04-a[11]*b00)*det;
+  o[12]=(a[5]*b07-a[4]*b09-a[6]*b06)*det; o[13]=(a[0]*b09-a[1]*b07+a[2]*b06)*det;
+  o[14]=(a[13]*b01-a[12]*b03-a[14]*b00)*det; o[15]=(a[8]*b03-a[9]*b01+a[10]*b00)*det;
+  return o;
+}
+let camHeading=0;
+function resize(){
+  const q=QUALITY[cfg.q];
+  const dpr=Math.min(devicePixelRatio||1, q.dpr)*renderScale;
+  const w=Math.round(innerWidth*dpr), h=Math.round(innerHeight*dpr);
+  if (canvas.width!==w || canvas.height!==h){ canvas.width=w; canvas.height=h; }
+}
+addEventListener('resize', resize); resize();
+
+function drawGeo(geo, instanced, count){
+  gl.bindVertexArray(geo.vao);
+  if (instanced){
+    if (geo.indexed) gl.drawElementsInstanced(gl.TRIANGLES, geo.count, gl.UNSIGNED_INT, 0, count);
+    else gl.drawArraysInstanced(gl.TRIANGLES, 0, geo.count, count);
+  } else {
+    if (geo.indexed) gl.drawElements(gl.TRIANGLES, geo.count, gl.UNSIGNED_INT, 0);
+    else gl.drawArrays(gl.TRIANGLES, 0, geo.count);
+  }
+}
+function render(dt){
+  resize();
+  /* 相机：跟在身后上方，板和头永远在画面里 */
+  camHeading += (P.heading-camHeading)*Math.min(1,dt*5.0);
+  const cF=[Math.sin(camHeading),0,-Math.cos(camHeading)];
+  const cS=[Math.cos(camHeading),0,Math.sin(camHeading)];
+  const back=6.4-P.crouch*0.4, camH=2.55+P.airY*0.35;
+  let camPos=[-cF[0]*back + cS[0]*(1.15-P.lean*0.55), camH, -cF[2]*back + cS[2]*(1.15-P.lean*0.55)];
+  const camGround=groundY(P.px+camPos[0], P.dist-camPos[2], P.px, P.dist);
+  camPos[1]=Math.max(camPos[1], camGround+1.7);
+  const look=[cF[0]*7.5, 1.0+P.airY*0.5, cF[2]*7.5];
+  const up=vNorm([-cS[0]*P.lean*0.16, 1, -cS[2]*P.lean*0.16]);
+  const fov=(62+clamp(P.speed-12,0,17)*0.55)*Math.PI/180;
+  const proj=mPersp(fov, canvas.width/canvas.height, 0.1, 1600);
+  const view=mLook(camPos, look, up);
+  const vp=mMul(proj, view);
+  const env=environment(camPos, P.time);
+  /* 阴影相机 */
+  const sunEye=[env.sunDir[0]*95, env.sunDir[1]*95, env.sunDir[2]*95];
+  const shadowVP=mMul(mOrtho(-38,38,-38,38,18,210), mLook(sunEye,[0,0,-10],[0,1,0]));
+  refreshScatter();
+  const rider=riderParts();
+  const treeCount=fillInstances(trees,false,camPos);
+  const rockCount=fillInstances(rocks,true,camPos);
+  /* --- 阴影通道 --- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER, shadowFBO);
+  gl.viewport(0,0,shadowSize,shadowSize);
+  gl.enable(gl.DEPTH_TEST); gl.depthMask(true);
+  gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(depthProg.p);
+  gl.uniformMatrix4fv(depthProg.uni.uVP,false,shadowVP);
+  gl.uniform2f(depthProg.uni.uPlayer,P.px,P.dist);
+  gl.uniform1f(depthProg.uni.uPlayerRoll,rollH(P.px,P.dist));
+  gl.uniformMatrix4fv(depthProg.uni.uModel,false,mIdent());
+  gl.uniform1i(depthProg.uni.uMode,1);
+  /* 树和石共用实例缓冲：先画树，再重填画石（主通道同理） */
+  fillInstances(trees,false,camPos); drawGeo(treeVAO,true,treeCount);
+  fillInstances(rocks,true,camPos);  drawGeo(rockVAO,true,rockCount);
+  gl.vertexAttrib4f(3,0,0,0,1); gl.vertexAttrib4f(4,0,0.5,1,0);
+  for(const part of rider.parts){
+    gl.uniformMatrix4fv(depthProg.uni.uModel,false,part.model);
+    drawGeo(part.geo,false,1);
+  }
+  /* --- 主通道 --- */
+  gl.bindFramebuffer(gl.FRAMEBUFFER,null);
+  gl.viewport(0,0,canvas.width,canvas.height);
+  gl.clearColor(env.fogCol[0],env.fogCol[1],env.fogCol[2],1);
+  gl.clear(gl.COLOR_BUFFER_BIT|gl.DEPTH_BUFFER_BIT);
+  gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true);
+  gl.disable(gl.BLEND);
+  /* 天空 */
+  setCommon(skyProg,env);
+  gl.uniformMatrix4fv(skyProg.uni.uInvVP,false,mInvert(vp));
+  gl.depthMask(false); gl.bindVertexArray(skyVAO); gl.drawArrays(gl.TRIANGLES,0,3); gl.depthMask(true);
+  if (params.has('skyonly')) return camPos;
+  /* 远山 */
+  setCommon(ridgeProg,env);
+  gl.uniformMatrix4fv(ridgeProg.uni.uVP,false,vp);
+  gl.uniformMatrix4fv(ridgeProg.uni.uModel,false,mTrans(camPos[0],-6,camPos[2]));
+  gl.uniform1f(ridgeProg.uni.uFogCap,0.30); if(!params.has('noridge')) drawGeo(ridgeFar,false,1);
+  gl.uniform1f(ridgeProg.uni.uFogCap,0.18); if(!params.has('noridge')) drawGeo(ridgeNear,false,1);
+  /* 雪地 */
+  setCommon(terrProg,env);
+  gl.uniformMatrix4fv(terrProg.uni.uVP,false,vp);
+  gl.uniformMatrix4fv(terrProg.uni.uShadowVP,false,shadowVP);
+  gl.uniform2f(terrProg.uni.uPlayer,P.px,P.dist);
+  gl.uniform1f(terrProg.uni.uPlayerRoll,rollH(P.px,P.dist));
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  gl.uniform1i(terrProg.uni.uShadowMap,0); gl.uniform1f(terrProg.uni.uShadowOn, params.has('noshadow')?0:1);
+  gl.bindVertexArray(terrVAO);
+  gl.drawElements(gl.TRIANGLES,terrCount,gl.UNSIGNED_INT,0);
+  /* 雪痕 */
+  const trackCount=updateTrack(dt);
+  if (trackCount>2){
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
+    setCommon(ribbonProg,env);
+    gl.uniformMatrix4fv(ribbonProg.uni.uVP,false,vp);
+    gl.uniform3fv(ribbonProg.uni.uColA,[0.52,0.63,0.82]);
+    gl.uniform3fv(ribbonProg.uni.uColB,[0.94,0.95,0.98]);
+    gl.uniform1i(ribbonProg.uni.uMode,0);
+    gl.bindVertexArray(trackVAO);
+    gl.drawArrays(gl.TRIANGLE_STRIP,0,trackCount);
+    gl.depthMask(true); gl.disable(gl.BLEND);
+  }
+  /* 树 / 石 / 人 */
+  setCommon(meshProg,env);
+  gl.uniformMatrix4fv(meshProg.uni.uVP,false,vp);
+  gl.uniformMatrix4fv(meshProg.uni.uShadowVP,false,shadowVP);
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D,shadowTex);
+  gl.uniform1i(meshProg.uni.uShadowMap,0); gl.uniform1f(meshProg.uni.uShadowOn,1);
+  gl.uniform1f(meshProg.uni.uEmissive,0);
+  gl.uniform3fv(meshProg.uni.uTint,[1,1,1]);
+  gl.uniformMatrix4fv(meshProg.uni.uModel,false,mIdent());
+  fillInstances(trees,false,camPos); drawGeo(treeVAO,true,treeCount);
+  fillInstances(rocks,true,camPos);  drawGeo(rockVAO,true,rockCount);
+  gl.vertexAttrib4f(3,0,0,0,1); gl.vertexAttrib4f(4,0,0.5,1,0);
+  for(const part of rider.parts){
+    gl.uniformMatrix4fv(meshProg.uni.uModel,false,part.model);
+    gl.uniform3fv(meshProg.uni.uTint,part.color);
+    gl.uniform1f(meshProg.uni.uEmissive,part.emissive||0);
+    drawGeo(part.geo,false,1);
+  }
+  /* 围巾 */
+  gl.disable(gl.CULL_FACE);
+  setCommon(ribbonProg,env);
+  gl.uniformMatrix4fv(ribbonProg.uni.uVP,false,vp);
+  gl.uniform3fv(ribbonProg.uni.uColA,COL.scarf);
+  gl.uniform1i(ribbonProg.uni.uMode,1);
+  gl.bindVertexArray(scarfVAO);
+  gl.drawArrays(gl.TRIANGLE_STRIP,0,scarfVerts(rider));
+  /* 粒子 */
+  const pxScale=canvas.height/(2*Math.tan(fov/2));
+  setCommon(pointProg,env);
+  gl.uniformMatrix4fv(pointProg.uni.uVP,false,vp);
+  gl.uniform1f(pointProg.uni.uPxScale,pxScale);
+  gl.enable(gl.BLEND); gl.depthMask(false);
+  /* 雪雾：普通混合，阴影面蓝白、向阳面金白 */
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform3fv(pointProg.uni.uColA,[0.72,0.80,0.95]);
+  gl.uniform3fv(pointProg.uni.uColB,[1.28,1.08,0.84]);
+  gl.uniform1f(pointProg.uni.uSoft,0.95); gl.uniform1f(pointProg.uni.uNearFade,1);
+  gl.bindVertexArray(mist.vao); gl.drawArrays(gl.POINTS,0,mist.n);
+  /* 雪粒：叠加混合，逆光发亮 */
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE);
+  gl.uniform3fv(pointProg.uni.uColA,[0.85,0.90,1.05]);
+  gl.uniform3fv(pointProg.uni.uColB,[1.45,1.18,0.86]);
+  gl.uniform1f(pointProg.uni.uSoft,0.85);
+  gl.bindVertexArray(grains.vao); gl.drawArrays(gl.POINTS,0,grains.n);
+  /* 空中飘雪 */
+  gl.blendFunc(gl.SRC_ALPHA,gl.ONE_MINUS_SRC_ALPHA);
+  gl.uniform3fv(pointProg.uni.uColA,[0.88,0.92,1.02]);
+  gl.uniform3fv(pointProg.uni.uColB,[1.25,1.08,0.86]);
+  gl.uniform1f(pointProg.uni.uSoft,1.1); gl.uniform1f(pointProg.uni.uNearFade,0);
+  gl.bindVertexArray(snowfall.vao); gl.drawArrays(gl.POINTS,0,snowfall.n);
+  gl.depthMask(true); gl.disable(gl.BLEND);
+  return camPos;
+}
+
+/* ---------------- 主循环 ---------------- */
+let lastT=performance.now(), paused=false, fpsAcc=0, fpsN=0, fpsTimer=0;
+document.addEventListener('visibilitychange',()=>{
+  paused=document.hidden;
+  document.getElementById('paused').style.display=paused?'flex':'none';
+  lastT=performance.now();
+  if (AC){ if (paused) AC.suspend(); else if (cfg.sound) AC.resume(); }
+});
+function frame(now){
+  requestAnimationFrame(frame);
+  if (paused) return;
+  let dt=Math.min((now-lastT)/1000, 0.05); lastT=now;
+  if (dt<=0) dt=0.016;
+  const shift=stepPhysics(dt);
+  emitSpray(dt);
+  updateParticles(mist,dt,shift,3.2,0.42,0.26);
+  updateParticles(grains,dt,shift,7.5,0.55,0.9);
+  const camPos=render(dt);
+  updateSnowfall(dt,shift,camPos);
+  updateAudio(dt);
+  /* 帧率不够就先降分辨率，保流畅 */
+  fpsAcc+=dt; fpsN++; fpsTimer+=dt;
+  if (fpsTimer>2.5){
+    const avg=fpsAcc/fpsN;
+    if (avg>0.024 && renderScale>0.72) renderScale=Math.max(0.72,renderScale-0.14);
+    else if (avg<0.014 && renderScale<1) renderScale=Math.min(1,renderScale+0.1);
+    fpsAcc=0;fpsN=0;fpsTimer=0;
+  }
+}
+/* 截图/测试模式：先模拟几秒，让雪雾和雪痕长出来 */
+const params=new URLSearchParams(location.search);
+function simulate(seconds, steerFn){
+  const step=1/60;
+  for(let t=0;t<seconds;t+=step){
+    if (steerFn){ P.touched=true; input.steerTarget=steerFn(t); }
+    const shift=stepPhysics(step);
+    emitSpray(step);
+    updateParticles(mist,step,shift,3.2,0.42,0.26);
+    updateParticles(grains,step,shift,7.5,0.55,0.9);
+    updateTrack(step);
+  }
+}
+if (params.has('shot')){
+  const dir=params.get('shot')==='left'?-1:1;
+  simulate(6.5, t=>Math.sin(t*0.9)*0.9*dir);
+  input.steerTarget=0.95*dir; P.steer=0.95*dir;
+  simulate(1.1, ()=>0.95*dir);
+  document.getElementById('title').style.opacity='0';
+  document.getElementById('hint').style.opacity='0';
+}
+window.__ski={P, simulate, setPhase(p){phase=p;phaseHold=true;}, get phase(){return phase;}, VERSION,
+  counts:()=>({mist:mist.n, grains:grains.n, snow:snowfall.n, track:trackPts.length})};
+requestAnimationFrame(frame);
+
+/* ---------------- 设置界面 ---------------- */
+const panel=document.getElementById('panel'), gear=document.getElementById('gear');
+gear.addEventListener('pointerdown',e=>{ e.stopPropagation(); panel.classList.toggle('open'); });
+panel.addEventListener('pointerdown',e=>e.stopPropagation());
+function refreshPanel(){
+  document.querySelectorAll('#qrow button').forEach(b=>b.classList.toggle('on',+b.dataset.q===cfg.q));
+  document.getElementById('snd').textContent=cfg.sound?'开':'关';
+  document.getElementById('snd').classList.toggle('on',cfg.sound);
+}
+document.querySelectorAll('#qrow button').forEach(b=>b.addEventListener('click',()=>{
+  cfg.q=+b.dataset.q; saveCfg(); refreshPanel();
+  buildTerrain(); buildShadow(); buildParticles(); lastChunk=-999; renderScale=1; resize();
+}));
+document.getElementById('snd').addEventListener('click',()=>{
+  cfg.sound=!cfg.sound; saveCfg(); refreshPanel();
+  if (cfg.sound) startAudio(); else if (AC) AC.suspend();
+});
+refreshPanel();
+document.getElementById('ver').textContent='v'+VERSION;
+
+/* 离线：注册 service worker（缓存名 ski- 开头，只清自己的旧缓存） */
+if ('serviceWorker' in navigator && (location.protocol==='https:' || location.hostname==='localhost')){
+  navigator.serviceWorker.register('sw.js').catch(()=>{});
+}
+</script>
+</body>
+</html>
