@@ -1,0 +1,77 @@
+diff --git a/src/00_util.js b/src/00_util.js
+index 854d715..afe542d 100644
+--- a/src/00_util.js
++++ b/src/00_util.js
+@@ -104,7 +104,7 @@ const View = (() => {
+   V.measure = function () {
+     // UIKit reports the Metal surface in points when a window moves between displays.
+     const iw = /*native{*/self.COLD_SMOKE?.viewport?.width ?? /*}native*/innerWidth, ih = /*native{*/self.COLD_SMOKE?.viewport?.height ?? /*}native*/innerHeight;
+-    V.forced = V.force != null ? V.force : /*native{*/!(self.COLD_SMOKE && self.COLD_SMOKE.nativeWindow) && /*}native*/handheld() && ih > iw * 1.04;
++    V.forced = V.force != null ? V.force : /*native{*/!(self.COLD_SMOKE && self.COLD_SMOKE.nativeWindow) && /*}native*/false && handheld() && ih > iw * 1.04;   // (yamanote: 竖屏直接玩，不再把画面转 90 度)
+     V.rot = V.forced ? (V.flip ? -90 : 90) : 0;
+     V.w = V.forced ? ih : iw; V.h = V.forced ? iw : ih;
+     V.wide = V.w >= V.h * 1.12; V.short = V.h < 520;
+diff --git a/src/07_game.js b/src/07_game.js
+index b9a2776..8086387 100644
+--- a/src/07_game.js
++++ b/src/07_game.js
+@@ -66,8 +66,11 @@ const Input = (() => {
+   I.init = function (el) {
+     addEventListener('keydown', e => { if (e.code !== I.mute) I.keys[e.code] = true; }); addEventListener('keyup', e => { I.keys[e.code] = false; if (e.code === I.mute) I.mute = null; });
+     // (I.mute: a key the interface has used, held down still: a space that confirmed a menu or started the run is not also a jump)
+-    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: y, y }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
+-    el.addEventListener('pointermove', e => { if (I.drag && e.pointerId === I.drag.id) { I.drag.x = View.x(e); I.drag.y = View.y(e); } });
++    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: null, yb: y, y, t0: performance.now(), flicked: false }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
++    el.addEventListener('pointermove', e => { if (I.drag && e.pointerId === I.drag.id) { I.drag.x = View.x(e); I.drag.y = View.y(e);
++      // (yamanote 单手：往上快速一划 = 起跳；往下拖住 = 加速团身；左右照旧转弯)
++      const H = View.h || innerHeight, dy = I.drag.yb - I.drag.y, dx = Math.abs(I.drag.x - I.drag.x0);
++      if (!I.drag.flicked && dy > H * 0.08 && dy > dx * 1.2 && performance.now() - I.drag.t0 < 380) { I.drag.flicked = true; I.flickAt = performance.now(); } } });
+     const up = e => { if (I.drag && e.pointerId === I.drag.id) I.drag = null; };
+     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
+     addEventListener('blur', () => { I.keys = {}; I.drag = null; });
+@@ -167,7 +170,7 @@ const Input = (() => {
+     // (fore/aft b: up / W the shovels (+1), down / S the tails (-1); the jump is Space alone, the tuck Shift. A key comes on as a leg moves the
+     // weight, not at a blow: the same critically damped spring as the steering keys, nine tenths of the way in about a third of a second.
+     // The steering finger's height from where it came down does the same, at the same scale as across; a script, if set, overrides both)
+-    I.jump = !!(K.Space || I.btn.jump/*native{*/ || I.pad?.jump/*}native*/); I.tuck = !!(K.ShiftLeft || K.ShiftRight || I.btn.tuck/*native{*/ || I.pad?.tuck/*}native*/);
++    I.jump = !!(K.Space || I.btn.jump/*native{*/ || I.pad?.jump/*}native*/) || !!(I.drag && I.drag.yb - I.drag.y > (View.h || innerHeight) * 0.07); I.tuck = !!(K.ShiftLeft || K.ShiftRight || I.btn.tuck/*native{*/ || I.pad?.tuck/*}native*/) || !!(I.drag && I.drag.y - I.drag.yb > (View.h || innerHeight) * 0.07);
+     const kf = (K.ArrowUp || K.KeyW ? 1 : 0) - (K.ArrowDown || K.KeyS ? 1 : 0);
+     { const want = kf, w = Math.abs(want) >= Math.abs(I.fa) && want * I.fa >= 0 ? 11 : 15, x = I.fa - want, vv = I.faV, ee = Math.exp(-w * dt), bb = (vv + w * x) * dt; I.fa = want + (x + bb) * ee; I.faV = (vv - w * bb) * ee; }
+     let f = I.fa/*native{*/ + (I.pad?.fa || 0)/*}native*/;
+diff --git a/src/19_ui.js b/src/19_ui.js
+index 7395609..c8a9beb 100644
+--- a/src/19_ui.js
++++ b/src/19_ui.js
+@@ -230,7 +230,7 @@ const UI = (() => {
+       return;
+     }
+     /*}native*/
+-    el.how.textContent = T(steering) + ' · ' + T('右下角 跳 / 加速');
++    el.how.textContent = '一只手就能玩：手指按住左右滑转弯 · 往上推住蓄力，松手起跳 · 往下拖住加速';   // (yamanote 单手)
+   }
+   if (typeof Variants !== 'undefined') Variants.on(n => { if ((n === 'fa' || n === 'tilt') && el) howText(); });
+   Input.onTiltOn = () => { if (el) howText(); };
+@@ -282,8 +282,8 @@ const UI = (() => {
+   function showHint(kind) {
+     U.hintKind = kind; el.hint.className = kind + ' on';
+     el.hintT.textContent = T(kind === 'tilt' ? '像握方向盘一样倾斜手机' : kind === 'drag' ? '按住屏幕，左右拖动' : kind === 'pace' ? '连着转弯，把雪扬起来'
+-      : kind === 'fa2' ? '左手往上推「前压」：转弯时搓雪减速 · 往下推「后压」：压刃拐急'
+-      : kind === 'moves' ? (U.hh ? '按住「跳」蓄力，松开起跳' : faOn() ? '转弯时按住 ↓ 压刃拐急 · ↑ 搓雪减速 · 空格 跳' : '空格 跳（按住蓄力） · ↓ 加速') : '← →  或  A D  转弯');
++      : kind === 'fa2' ? '往上推住蓄力，松手起跳 · 往下拖住加速'
++      : kind === 'moves' ? (U.hh ? '往上推住蓄力，松手起跳' : faOn() ? '转弯时按住 ↓ 压刃拐急 · ↑ 搓雪减速 · 空格 跳' : '空格 跳（按住蓄力） · ↓ 加速') : '← →  或  A D  转弯');
+   }
+   // per displayed frame
+   U.frame = function (dt) {
+diff --git a/template.html b/template.html
+index 5b9b01b..9de463a 100644
+--- a/template.html
++++ b/template.html
+@@ -332,6 +332,8 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
+    lights the arm it pushes along; let go, it goes back to the corner. The tilt steers at the same time (Input.update) */
+ #cross { position: absolute; left: calc(var(--gl) + 4px); bottom: var(--gb); width: 104px; height: 104px; pointer-events: none; color: var(--snow); font-family: var(--f-ui); filter: drop-shadow(0 0 2px rgba(5, 8, 13, .6)); transition: opacity .3s ease; }
+ #app.desk #cross, #app.menuopen #cross { opacity: 0; }
++#cross { display: none !important; }   /* (yamanote 单手：前后压的十字不用了) */
++#app.run .cta, #app.run .cta * { pointer-events: none !important; }   /* (yamanote 竖屏：开局后标题页的按钮还压在屏幕中间，会挡住手指) */
+ #cross i, #cross b { position: absolute; display: block; }
+ #cross .h { left: 14px; top: 52px; width: 76px; height: 1px; background: rgba(244, 247, 251, .35); }
+ #cross .v { left: 52px; top: 20px; width: 1px; height: 64px; background: rgba(244, 247, 251, .35); }
