@@ -1,7 +1,7 @@
-// 雪线离线缓存 v8。缓存名 ski- 开头；更新时只删除 ski- 开头的旧缓存，
+// 雪线离线缓存 v9。缓存名 ski- 开头；更新时只删除 ski- 开头的旧缓存，
 // 不动同站其他游戏（2048 / 数字门）的缓存。每次发版把版本号加一，
 // 并同步改 index.html 里的 VERSION。
-const CACHE = 'ski-v8';
+const CACHE = 'ski-v9';
 const ASSETS = ['./', './index.html', './manifest.json'];
 
 self.addEventListener('install', (e) => {
