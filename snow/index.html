@@ -1,0 +1,47 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="雪坡">
+<meta name="theme-color" content="#e9c3ad">
+<link rel="manifest" href="manifest.json">
+<link rel="apple-touch-icon" href="icon.png">
+<title>雪坡</title>
+<style>
+html,body{margin:0;height:100%;overflow:hidden;background:#e9c3ad;touch-action:none;-webkit-user-select:none;user-select:none;-webkit-touch-callout:none;overscroll-behavior:none;font-family:-apple-system,"PingFang SC","Hiragino Sans",sans-serif}
+canvas{position:fixed;inset:0;width:100%;height:100%;display:block}
+#hud{position:fixed;left:0;right:0;top:0;padding:calc(env(safe-area-inset-top) + 10px) 18px 0;display:flex;justify-content:flex-end;gap:16px;color:#fff;font-weight:800;font-size:17px;pointer-events:none;text-shadow:0 1px 4px rgba(0,0,0,.45)}
+#toast{position:fixed;left:0;right:0;top:32%;text-align:center;color:#fff;font-size:26px;font-weight:900;text-shadow:0 2px 8px rgba(0,0,0,.4);pointer-events:none;opacity:0}
+#ver{position:fixed;z-index:5;right:12px;bottom:calc(env(safe-area-inset-bottom) + 10px);color:#fff;opacity:.85;font-size:14px;font-weight:700;pointer-events:none;text-shadow:0 1px 2px #000}
+#bP{position:fixed;z-index:4;left:14px;top:calc(env(safe-area-inset-top) + 6px);width:46px;height:46px;border-radius:23px;border:2px solid rgba(255,255,255,.6);background:rgba(0,0,0,.25);color:#fff;font-size:17px;font-weight:900;display:none;font-family:inherit}
+.ov{position:fixed;inset:0;z-index:6;display:none;flex-direction:column;align-items:center;justify-content:center;background:rgba(20,25,45,.45);backdrop-filter:blur(4px);-webkit-backdrop-filter:blur(4px);color:#fff;text-align:center;gap:16px;padding:0 24px}
+.ov.show{display:flex}
+.ov h1{margin:0;font-size:44px;letter-spacing:6px;text-shadow:0 2px 12px rgba(0,0,0,.3)}
+.ov p{margin:0;font-size:16px;line-height:1.8;text-shadow:0 1px 4px rgba(0,0,0,.4)}
+.btn{background:#fff;color:#c8401f;border:0;border-radius:14px;font-size:21px;font-weight:800;padding:14px 0;width:min(260px,70vw);font-family:inherit}
+.btn2{background:rgba(255,255,255,.18);color:#fff;border:1px solid rgba(255,255,255,.55);border-radius:14px;font-size:18px;font-weight:700;padding:11px 0;width:min(260px,70vw);font-family:inherit}
+.row{display:flex;justify-content:space-between;align-items:center;width:min(320px,86vw);font-size:17px;font-weight:600;min-height:46px}
+.tg{min-width:76px;border-radius:20px;border:0;padding:8px 0;font-size:16px;font-weight:800;font-family:inherit}.tg.on{background:#3fbf6a;color:#fff}.tg.off{background:#666;color:#ddd}
+.qb{border-radius:10px;border:1px solid rgba(255,255,255,.6);background:transparent;color:#fff;padding:7px 12px;font-size:15px;font-weight:700;font-family:inherit}.qb.cur{background:#fff;color:#c8401f}
+input[type=range]{width:150px;accent-color:#fff}
+</style>
+</head>
+<body>
+<div id="hud"><span id="spd">0 km/h</span><span id="dst">0 米</span></div>
+<div id="toast"></div>
+<button id="bP">II</button>
+<div id="ver"></div>
+<div class="ov show" id="ovStart"><h1>雪坡</h1><p>手指左右滑：转弯<br>往上快速一划：起跳<br>按住不动：下蹲加速</p><button class="btn" id="bStart">开始滑</button><button class="btn2" id="bSet0">设置</button></div>
+<div class="ov" id="ovPause"><h1>暂停</h1><button class="btn" id="bResume">继续</button><button class="btn2" id="bSet1">设置</button><button class="btn2" id="bRestart">从山顶重新开始</button></div>
+<div class="ov" id="ovSet"><h1 style="font-size:32px">设置</h1>
+<div class="row"><span>声音</span><button class="tg" id="tSound"></button></div>
+<div class="row"><span>画质</span><span><button class="qb" id="q0">省电</button> <button class="qb" id="q1">均衡</button> <button class="qb" id="q2">高</button></span></div>
+<div class="row"><span>转弯灵敏度</span><input type="range" id="rSens" min="0.5" max="2" step="0.1"></div>
+<button class="btn" id="bBack">返回</button></div>
+<script src="game.js"></script>
+</body>
+</html>
