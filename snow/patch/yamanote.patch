@@ -11,66 +11,59 @@ index 854d715..afe542d 100644
      V.rot = V.forced ? (V.flip ? -90 : 90) : 0;
      V.w = V.forced ? ih : iw; V.h = V.forced ? iw : ih;
      V.wide = V.w >= V.h * 1.12; V.short = V.h < 520;
-diff --git a/src/07_game.js b/src/07_game.js
-index b9a2776..8086387 100644
---- a/src/07_game.js
-+++ b/src/07_game.js
-@@ -66,8 +66,11 @@ const Input = (() => {
-   I.init = function (el) {
-     addEventListener('keydown', e => { if (e.code !== I.mute) I.keys[e.code] = true; }); addEventListener('keyup', e => { I.keys[e.code] = false; if (e.code === I.mute) I.mute = null; });
-     // (I.mute: a key the interface has used, held down still: a space that confirmed a menu or started the run is not also a jump)
--    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: y, y }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
--    el.addEventListener('pointermove', e => { if (I.drag && e.pointerId === I.drag.id) { I.drag.x = View.x(e); I.drag.y = View.y(e); } });
-+    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: null, yb: y, y, t0: performance.now(), flicked: false }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
-+    el.addEventListener('pointermove', e => { if (I.drag && e.pointerId === I.drag.id) { I.drag.x = View.x(e); I.drag.y = View.y(e);
-+      // (yamanote 单手：往上快速一划 = 起跳；往下拖住 = 加速团身；左右照旧转弯)
-+      const H = View.h || innerHeight, dy = I.drag.yb - I.drag.y, dx = Math.abs(I.drag.x - I.drag.x0);
-+      if (!I.drag.flicked && dy > H * 0.08 && dy > dx * 1.2 && performance.now() - I.drag.t0 < 380) { I.drag.flicked = true; I.flickAt = performance.now(); } } });
-     const up = e => { if (I.drag && e.pointerId === I.drag.id) I.drag = null; };
-     el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-     addEventListener('blur', () => { I.keys = {}; I.drag = null; });
-@@ -167,7 +170,7 @@ const Input = (() => {
-     // (fore/aft b: up / W the shovels (+1), down / S the tails (-1); the jump is Space alone, the tuck Shift. A key comes on as a leg moves the
-     // weight, not at a blow: the same critically damped spring as the steering keys, nine tenths of the way in about a third of a second.
-     // The steering finger's height from where it came down does the same, at the same scale as across; a script, if set, overrides both)
--    I.jump = !!(K.Space || I.btn.jump/*native{*/ || I.pad?.jump/*}native*/); I.tuck = !!(K.ShiftLeft || K.ShiftRight || I.btn.tuck/*native{*/ || I.pad?.tuck/*}native*/);
-+    I.jump = !!(K.Space || I.btn.jump/*native{*/ || I.pad?.jump/*}native*/) || !!(I.drag && I.drag.yb - I.drag.y > (View.h || innerHeight) * 0.07); I.tuck = !!(K.ShiftLeft || K.ShiftRight || I.btn.tuck/*native{*/ || I.pad?.tuck/*}native*/) || !!(I.drag && I.drag.y - I.drag.yb > (View.h || innerHeight) * 0.07);
-     const kf = (K.ArrowUp || K.KeyW ? 1 : 0) - (K.ArrowDown || K.KeyS ? 1 : 0);
-     { const want = kf, w = Math.abs(want) >= Math.abs(I.fa) && want * I.fa >= 0 ? 11 : 15, x = I.fa - want, vv = I.faV, ee = Math.exp(-w * dt), bb = (vv + w * x) * dt; I.fa = want + (x + bb) * ee; I.faV = (vv - w * bb) * ee; }
-     let f = I.fa/*native{*/ + (I.pad?.fa || 0)/*}native*/;
+diff --git a/src/03_course.js b/src/03_course.js
+index f1a6139..64d1a33 100644
+--- a/src/03_course.js
++++ b/src/03_course.js
+@@ -74,6 +74,13 @@ if (typeof Variants !== 'undefined') {
+ }
+ // slope scale and how much further a run of ~30 s then reaches (pace: the test pilot's distance over 30 s against a, 2026-11-14)
+ const SLOPE_K = { a: { k: 1, pace: 1 }, b: { k: 0.75, pace: 0.89 }, c: { k: 0.6, pace: 0.69 } };
++// (yamanote) かぐらメインゲレンデ: the first kilometre is the real run at Kagura, Niigata. Centre line from OpenStreetMap (ODbL), heights
++// and the lean across it from the GSI 5 m DEM (国土地理院). y: metres below the top, u: the line's offset across the fall line, t: cross slope; every 4 m of s
++const KAGURA = { step: 4, L: 1000,
++  y: [0.0,-0.6,-1.3,-2.1,-3.0,-4.0,-4.9,-5.8,-6.7,-7.6,-8.4,-9.2,-10.1,-10.9,-11.8,-12.6,-13.6,-14.5,-15.4,-16.4,-17.4,-18.4,-19.3,-20.3,-21.2,-22.0,-22.9,-23.7,-24.4,-25.2,-26.0,-26.7,-27.5,-28.4,-29.3,-30.2,-31.2,-32.2,-33.3,-34.4,-35.5,-36.7,-37.8,-39.0,-40.2,-41.4,-42.6,-43.8,-45.0,-46.3,-47.6,-48.9,-50.3,-51.8,-53.2,-54.7,-56.2,-57.7,-59.3,-60.8,-62.3,-63.8,-65.3,-66.7,-68.1,-69.5,-70.8,-72.2,-73.5,-74.9,-76.3,-77.7,-79.2,-80.7,-82.2,-83.8,-85.4,-86.9,-88.5,-90.0,-91.5,-92.9,-94.4,-95.7,-97.1,-98.4,-99.8,-101.1,-102.5,-104.0,-105.6,-107.2,-108.8,-110.5,-112.2,-113.9,-115.6,-117.4,-119.1,-120.8,-122.5,-124.2,-125.8,-127.5,-129.2,-130.9,-132.6,-134.3,-136.0,-137.7,-139.4,-141.0,-142.6,-144.2,-145.7,-147.3,-148.8,-150.4,-151.9,-153.4,-154.9,-156.4,-158.0,-159.5,-161.1,-162.6,-164.2,-165.8,-167.4,-169.0,-170.5,-172.0,-173.4,-174.8,-176.1,-177.3,-178.5,-179.7,-180.9,-182.0,-183.2,-184.3,-185.5,-186.6,-187.6,-188.5,-189.4,-190.2,-191.0,-191.8,-192.6,-193.5,-194.4,-195.3,-196.3,-197.3,-198.4,-199.4,-200.4,-201.4,-202.4,-203.3,-204.2,-205.2,-206.2,-207.2,-208.4,-209.5,-210.8,-212.1,-213.5,-215.0,-216.5,-218.0,-219.6,-221.2,-222.9,-224.7,-226.4,-228.3,-230.1,-232.0,-233.9,-235.8,-237.7,-239.6,-241.4,-243.2,-245.0,-246.7,-248.4,-250.0,-251.6,-253.1,-254.6,-256.1,-257.6,-259.1,-260.6,-262.1,-263.6,-265.0,-266.4,-267.6,-268.8,-269.9,-270.9,-271.8,-272.7,-273.5,-274.3,-275.0,-275.8,-276.5,-277.3,-278.0,-278.7,-279.4,-280.1,-280.7,-281.4,-282.0,-282.7,-283.3,-284.0,-284.6,-285.3,-285.9,-286.6,-287.2,-287.8,-288.3,-288.8,-289.3,-289.7,-290.1,-290.5,-290.9,-291.2,-291.5,-291.8,-292.0,-292.2,-292.4,-292.6,-292.8,-292.9,-293.0,-293.1,-293.2,-293.2],
++  u: [6.3,7.6,9.1,10.7,12.4,14.2,16.1,18.1,20.1,22.2,24.3,26.3,28.4,30.5,32.5,34.5,36.5,38.5,40.5,42.4,44.3,46.2,48.0,49.8,51.6,53.4,55.1,56.8,58.4,60.1,61.7,63.4,65.0,66.5,68.1,69.7,71.2,72.8,74.3,75.8,77.3,78.7,80.1,81.5,82.7,83.9,85.0,86.0,86.9,87.7,88.3,88.9,89.3,89.6,89.8,89.9,89.8,89.7,89.5,89.2,88.9,88.5,88.1,87.6,87.0,86.4,85.8,85.2,84.5,83.8,83.1,82.3,81.6,80.8,80.0,79.1,78.2,77.3,76.4,75.4,74.4,73.3,72.2,71.1,70.0,68.8,67.6,66.4,65.1,63.9,62.6,61.3,60.0,58.7,57.4,56.1,54.8,53.5,52.2,50.9,49.6,48.3,47.0,45.7,44.4,43.1,41.8,40.5,39.2,37.9,36.6,35.3,33.9,32.6,31.2,29.8,28.3,26.9,25.4,23.8,22.2,20.6,18.9,17.2,15.5,13.7,11.9,10.2,8.4,6.6,4.9,3.2,1.5,-0.1,-1.7,-3.3,-4.8,-6.3,-7.8,-9.2,-10.6,-12.0,-13.4,-14.8,-16.2,-17.6,-19.0,-20.3,-21.7,-23.1,-24.4,-25.8,-27.2,-28.5,-29.9,-31.2,-32.5,-33.8,-35.1,-36.4,-37.6,-38.8,-40.0,-41.1,-42.2,-43.2,-44.2,-45.1,-46.0,-46.8,-47.6,-48.4,-49.1,-49.8,-50.5,-51.1,-51.7,-52.3,-52.9,-53.5,-54.0,-54.5,-55.0,-55.4,-55.8,-56.1,-56.3,-56.5,-56.7,-56.7,-56.7,-56.6,-56.5,-56.3,-56.0,-55.6,-55.3,-54.8,-54.4,-53.8,-53.3,-52.7,-52.1,-51.5,-50.9,-50.3,-49.6,-48.9,-48.2,-47.5,-46.8,-46.1,-45.3,-44.6,-43.8,-43.0,-42.2,-41.4,-40.6,-39.7,-38.9,-38.0,-37.1,-36.2,-35.3,-34.4,-33.4,-32.4,-31.4,-30.4,-29.3,-28.2,-27.1,-25.9,-24.6,-23.4,-22.1,-20.8,-19.4,-18.0,-16.7,-15.3,-13.9,-12.6,-11.3,-10.0,-8.8,-7.7,-6.6,-5.6,-4.8],
++  t: [-0.134,-0.133,-0.132,-0.130,-0.127,-0.123,-0.119,-0.115,-0.110,-0.106,-0.101,-0.098,-0.095,-0.092,-0.090,-0.088,-0.086,-0.085,-0.083,-0.081,-0.079,-0.076,-0.073,-0.069,-0.066,-0.062,-0.059,-0.057,-0.055,-0.054,-0.054,-0.055,-0.057,-0.060,-0.064,-0.067,-0.071,-0.074,-0.077,-0.079,-0.079,-0.078,-0.076,-0.073,-0.068,-0.063,-0.056,-0.049,-0.041,-0.032,-0.022,-0.013,-0.002,0.008,0.019,0.029,0.038,0.047,0.053,0.058,0.062,0.064,0.064,0.063,0.061,0.058,0.054,0.051,0.047,0.044,0.041,0.039,0.037,0.036,0.035,0.035,0.036,0.037,0.039,0.041,0.043,0.044,0.045,0.046,0.046,0.047,0.048,0.049,0.051,0.052,0.054,0.055,0.056,0.057,0.057,0.057,0.057,0.058,0.059,0.061,0.064,0.067,0.071,0.075,0.079,0.083,0.086,0.089,0.091,0.092,0.094,0.094,0.095,0.094,0.093,0.092,0.090,0.088,0.085,0.083,0.080,0.077,0.075,0.072,0.069,0.065,0.062,0.059,0.056,0.052,0.049,0.046,0.043,0.039,0.035,0.032,0.028,0.024,0.021,0.019,0.017,0.015,0.014,0.012,0.012,0.011,0.011,0.010,0.010,0.009,0.008,0.007,0.004,0.000,-0.004,-0.009,-0.015,-0.020,-0.025,-0.028,-0.030,-0.031,-0.029,-0.025,-0.020,-0.014,-0.007,0.000,0.008,0.017,0.025,0.033,0.040,0.048,0.054,0.060,0.064,0.067,0.068,0.068,0.066,0.063,0.059,0.054,0.049,0.044,0.038,0.033,0.027,0.022,0.016,0.011,0.006,0.001,-0.004,-0.009,-0.014,-0.019,-0.025,-0.031,-0.037,-0.042,-0.047,-0.052,-0.055,-0.058,-0.060,-0.062,-0.063,-0.065,-0.066,-0.068,-0.070,-0.073,-0.075,-0.077,-0.078,-0.080,-0.081,-0.082,-0.084,-0.085,-0.087,-0.089,-0.090,-0.092,-0.093,-0.093,-0.093,-0.092,-0.091,-0.089,-0.086,-0.083,-0.080,-0.076,-0.072,-0.068,-0.064,-0.060,-0.056,-0.053,-0.050,-0.049,-0.049,-0.049,-0.050,-0.052,-0.055,-0.057,-0.059] };
++function kagAt(a, s) { const f = Math.max(0, Math.min(KAGURA.L, s)) / KAGURA.step, i = Math.min(a.length - 2, Math.floor(f)), k = f - i; return a[i] + (a[i + 1] - a[i]) * k; }
+ const HREF_SLOPE = 0.36;        // reference plane removed from heights before they go into float textures
+ const TREE_CELL = 4.5;
+ 
+@@ -605,11 +612,13 @@ const Course = ((vn1, vn2, h2U) => {
+       for (let i = 0; i <= CH; i++) { const j = Math.min(CH / 32 - 1, i >> 5), f = (i - j * 32) / 32; c[i * NF + F.rtail] = T32[j] + (T32[j + 1] - T32[j]) * f; }
+       for (let i = 0; i <= CH; i++) {
+         const s = ci * CH + i, o = i * NF, p = paramsAt(s, _pp);
++        if (s <= KAGURA.L) { y = kagAt(KAGURA.y, s); cxI = kagAt(KAGURA.u, s); }
+         base64[i] = y; c[o + F.cx] = C.route ? cxI : centre(s, p.mean); c[o + F.enc] = p.enc; c[o + F.gU] = p.gU; c[o + F.hw] = p.hw; c[o + F.dish] = p.dish; c[o + F.shoulder] = p.shoulder; c[o + F.gul] = p.gul; c[o + F.gw] = p.gw;
+         c[o + F.goff] = p.gAmp * Math.sin(gph); c[o + F.roll] = p.rollA * Math.sin(rph); c[o + F.mog] = p.mog; c[o + F.forest] = p.forest; c[o + F.glade] = p.glade; c[o + F.powder] = p.powder; c[o + F.ridge] = p.ridge;
+         if (LV) { const sd = sideAt(s), nr = 1 - p.ridge; c[o + F.tilt] = sd[0] * nr; c[o + F.bank] = sd[1] * nr; }
+         // (经典编排) a lane's bends are banked: the snow on the outside of each bend is piled into a berm a skier can lean into and ride
+         // round, as skiers' own turns build them on a narrow way through trees (the outside is the side the run turns away from)
++        if (s <= KAGURA.L) { const kw = 1 - smooth(KAGURA.L - 80, KAGURA.L, s); c[o + F.cx] = cxI; c[o + F.tilt] = c[o + F.tilt] * (1 - kw) + kagAt(KAGURA.t, s) * kw; c[o + F.bank] *= 1 - kw; c[o + F.hw] = c[o + F.hw] + (Math.max(c[o + F.hw], 34) - c[o + F.hw]) * kw; }
+         if (C.route && p.enc > 0.3) { const k = clamp((headAt(s + 6) - headAt(s - 6)) / 12 * 75, -1, 1); c[o + F.bank] += -2.2 * k * smooth(0.3, 0.8, p.enc); }
+         if (i < CH) {
+           const p2 = paramsAt(s + 0.5, _pp); if (LV) y -= p2.slope * pitchAt(s + 0.5); else y -= p2.slope; rph += TAU / p2.rollL; gph += TAU / (78 + 42 * p2.gU);
 diff --git a/src/19_ui.js b/src/19_ui.js
-index 7395609..c8a9beb 100644
+index 7395609..91f18fa 100644
 --- a/src/19_ui.js
 +++ b/src/19_ui.js
-@@ -230,7 +230,7 @@ const UI = (() => {
-       return;
-     }
-     /*}native*/
--    el.how.textContent = T(steering) + ' · ' + T('右下角 跳 / 加速');
-+    el.how.textContent = '一只手就能玩：手指按住左右滑转弯 · 往上推住蓄力，松手起跳 · 往下拖住加速';   // (yamanote 单手)
+@@ -462,7 +462,7 @@ const UI = (() => {
    }
-   if (typeof Variants !== 'undefined') Variants.on(n => { if ((n === 'fa' || n === 'tilt') && el) howText(); });
-   Input.onTiltOn = () => { if (el) howText(); };
-@@ -282,8 +282,8 @@ const UI = (() => {
-   function showHint(kind) {
-     U.hintKind = kind; el.hint.className = kind + ' on';
-     el.hintT.textContent = T(kind === 'tilt' ? '像握方向盘一样倾斜手机' : kind === 'drag' ? '按住屏幕，左右拖动' : kind === 'pace' ? '连着转弯，把雪扬起来'
--      : kind === 'fa2' ? '左手往上推「前压」：转弯时搓雪减速 · 往下推「后压」：压刃拐急'
--      : kind === 'moves' ? (U.hh ? '按住「跳」蓄力，松开起跳' : faOn() ? '转弯时按住 ↓ 压刃拐急 · ↑ 搓雪减速 · 空格 跳' : '空格 跳（按住蓄力） · ↓ 加速') : '← →  或  A D  转弯');
-+      : kind === 'fa2' ? '往上推住蓄力，松手起跳 · 往下拖住加速'
-+      : kind === 'moves' ? (U.hh ? '往上推住蓄力，松手起跳' : faOn() ? '转弯时按住 ↓ 压刃拐急 · ↑ 搓雪减速 · 空格 跳' : '空格 跳（按住蓄力） · ↓ 加速') : '← →  或  A D  转弯');
-   }
-   // per displayed frame
-   U.frame = function (dt) {
+   // 陡坡 · 28.4 s · 132 km/h ▲ · 飞行 38 m
+   // the card of a run: its number and its name (in English the name is the big line, and the number stands alone over it)
+-  function segCard(sg) { const n = (sg.idx + 1 < 10 ? '0' : '') + (sg.idx + 1); el.segCn.textContent = T(SEG_NAMES[sg.type] || ''); el.segEn.textContent = EN() ? n : n + ' · ' + (SEG_EN[sg.type] || ''); }
++  function segCard(sg) { const n = (sg.idx + 1 < 10 ? '0' : '') + (sg.idx + 1); el.segCn.textContent = sg.idx === 0 ? '神乐主滑道' : T(SEG_NAMES[sg.type] || ''); el.segEn.textContent = sg.idx === 0 ? n + ' · KAGURA MAIN（真实地形）' : EN() ? n : n + ' · ' + (SEG_EN[sg.type] || ''); }
+   function splitLine(r) {
+     const line = document.createElement('span'), add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; line.appendChild(e); return e; };
+     const fig = (lab, v, u) => { add('i', 'd', '·'); if (lab) add('em', 'k', lab); line.appendChild(document.createTextNode(v)); if (u) add('u', null, u); };
 diff --git a/template.html b/template.html
-index 5b9b01b..9de463a 100644
+index 5b9b01b..a90997b 100644
 --- a/template.html
 +++ b/template.html
-@@ -332,6 +332,8 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
+@@ -332,6 +332,7 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
     lights the arm it pushes along; let go, it goes back to the corner. The tilt steers at the same time (Input.update) */
  #cross { position: absolute; left: calc(var(--gl) + 4px); bottom: var(--gb); width: 104px; height: 104px; pointer-events: none; color: var(--snow); font-family: var(--f-ui); filter: drop-shadow(0 0 2px rgba(5, 8, 13, .6)); transition: opacity .3s ease; }
  #app.desk #cross, #app.menuopen #cross { opacity: 0; }
-+#cross { display: none !important; }   /* (yamanote 单手：前后压的十字不用了) */
 +#app.run .cta, #app.run .cta * { pointer-events: none !important; }   /* (yamanote 竖屏：开局后标题页的按钮还压在屏幕中间，会挡住手指) */
  #cross i, #cross b { position: absolute; display: block; }
  #cross .h { left: 14px; top: 52px; width: 76px; height: 1px; background: rgba(244, 247, 251, .35); }
