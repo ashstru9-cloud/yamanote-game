@@ -282,16 +282,18 @@ index ad3239e..5a9192a 100644
    return S;
  })();
 diff --git a/src/07_game.js b/src/07_game.js
-index b9a2776..3ed1fd9 100644
+index b9a2776..5ceeef0 100644
 --- a/src/07_game.js
 +++ b/src/07_game.js
-@@ -63,10 +63,16 @@ const Input = (() => {
+@@ -63,12 +63,20 @@ const Input = (() => {
    Variants.def('tilt', '手机倾斜', [['a', '只转弯'], ['b', '转弯 + 前后倾'], ['c', '前后倾反过来']], 'a');
    Variants.def('ebite', '换刃咬雪', [['a', '原来'], ['b', '随雪况'], ['c', '两倍延迟']], 'b');
    const I = { u: 0, fa: 0, faV: 0, faT: 0, faScript: null, btn: { jump: false, tuck: false }, jump: false, tuck: false, mode: 'touch', xr: null, tiltOK: false, tiltSeen: -1e9, gx: 0, zero: 0, pitch: 0, pitch0: 0, gyro: null, keys: {}, drag: null, kb: 0, kHeld: 0, kWas: 0, script: null, used: false };
 +  // (yamanote, a phone in the hand) one way of steering at a time, picked in the settings: 'touch', a finger pushed across, or 'tilt', the phone
-+  // tipped. The finger is read across only: how high the thumb wanders means nothing. What up and down used to ask for is had without them:
-+  // pushed the whole way over, the turn tightens by itself (the tails, 后压), and held there it comes round across the hill and stops
++  // tipped. Up and down (前压 / 后压) are the finger's in both, but dull:
++  // a thumb going across never keeps level, so nothing happens until it has plainly been pushed up or down, the more plainly the further over it
++  // is, and then it comes on slowly (I.dull, a share of full lock)
++  I.dull = function (dx, dy) { const d = Math.abs(dy) - (0.40 + 0.25 * Math.min(1, Math.abs(dx))); return d <= 0 ? 0 : sign(dy) * Math.pow(Math.min(1, d / 0.75), 1.4); };
 +  I.hand = () => typeof UI !== 'undefined' && !!UI.hh;
 +  I.steer = 'touch'; try { if (localStorage.getItem('snow-steer') === 'tilt') I.steer = 'tilt'; } catch (e) { }
 +  I.setSteer = function (m) { I.steer = m; I.zeroPending = true; I.drag = null; try { localStorage.setItem('snow-steer', m); } catch (e) { } if (I.onTiltOn) I.onTiltOn(); };
@@ -299,11 +301,14 @@ index b9a2776..3ed1fd9 100644
      addEventListener('keydown', e => { if (e.code !== I.mute) I.keys[e.code] = true; }); addEventListener('keyup', e => { I.keys[e.code] = false; if (e.code === I.mute) I.mute = null; });
      // (I.mute: a key the interface has used, held down still: a space that confirmed a menu or started the run is not also a jump)
 -    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: y, y }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
-+    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); if (I.hand() && I.tiltLive()) { I.zero = clamp(I.gx, -0.6, 0.6); I.zeroT = 0; return; } I.drag = { id: e.pointerId, x0: x, x, y0: y, y }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
++    el.addEventListener('pointerdown', e => { const x = View.x(e), y = View.y(e); I.drag = { id: e.pointerId, x0: x, x, y0: y, y, t: performance.now() }; try { el.setPointerCapture(e.pointerId); } catch (_) { } });
      el.addEventListener('pointermove', e => { if (I.drag && e.pointerId === I.drag.id) { I.drag.x = View.x(e); I.drag.y = View.y(e); } });
-     const up = e => { if (I.drag && e.pointerId === I.drag.id) I.drag = null; };
+-    const up = e => { if (I.drag && e.pointerId === I.drag.id) I.drag = null; };
++    const up = e => { if (I.drag && e.pointerId === I.drag.id) { if (I.hand() && I.tiltLive() && performance.now() - I.drag.t < 300 && Math.abs(I.drag.y - I.drag.y0) < 14) { I.zero = clamp(I.gx, -0.6, 0.6); I.zeroT = 0; } I.drag = null; } };
      el.addEventListener('pointerup', up); el.addEventListener('pointercancel', up);
-@@ -89,7 +95,7 @@ const Input = (() => {
+     addEventListener('blur', () => { I.keys = {}; I.drag = null; });
+     // where the browser hands out tilt without asking (Android), listen from the start: the title page can then tell which way up it is held
+@@ -89,7 +97,7 @@ const Input = (() => {
    // the glass is tipped from upright toward lying face up, asin(-z), which turning the phone like a wheel leaves alone
    I.onGrav = function (x, y, z) {
      I.gx = x; I.pitch = Math.asin(clamp(-z, -1, 1));
@@ -312,7 +317,7 @@ index b9a2776..3ed1fd9 100644
      I.tiltSeen = performance.now(); if (!I.tiltOK) { I.tiltOK = true; if (I.onTiltOn) I.onTiltOn(); }
    };
    // the 小红书 小工具's gyroscope (miniTool.onGyroscopeChange, 19c_xhs.js): only how fast the phone turns about its own axes (rad/s), about
-@@ -123,6 +129,7 @@ const Input = (() => {
+@@ -123,6 +131,7 @@ const Input = (() => {
    // (/*web{*/ … /*}web*/ is left out of the 小红书 小工具 build, where device orientation is switched off and the finger steers: tools/build-xhs.js)
    I.requestTilt = async function () {
      if (self.COLD_SMOKE?.noTilt) return false;
@@ -320,7 +325,7 @@ index b9a2776..3ed1fd9 100644
      /*web{*/ try {
        if (typeof DeviceOrientationEvent === 'undefined') return false;
        if (DeviceOrientationEvent.requestPermission) { const r = await DeviceOrientationEvent.requestPermission(); if (r !== 'granted') return false; }
-@@ -130,7 +137,7 @@ const Input = (() => {
+@@ -130,7 +139,7 @@ const Input = (() => {
      } catch (e) { return false; } /*}web*/
      return false;
    };
@@ -329,7 +334,7 @@ index b9a2776..3ed1fd9 100644
    I.update = function (dt) {
      gyroStep(dt);
      const k = (I.keys.ArrowRight || I.keys.KeyD ? 1 : 0) - (I.keys.ArrowLeft || I.keys.KeyA ? 1 : 0);
-@@ -149,10 +156,17 @@ const Input = (() => {
+@@ -149,10 +158,16 @@ const Input = (() => {
        const x = I.kb - want, vv = I.kbV || 0, e = Math.exp(-w * dt), bb = (vv + w * x) * dt; I.kb = want + (x + bb) * e; I.kbV = (vv - w * bb) * e;
      }
      if (!fb) I.kbV = 0;
@@ -343,22 +348,21 @@ index b9a2776..3ed1fd9 100644
      // for the weight, leaves the tilt's turn as it is)
 -    const tl = I.tiltLive() ? (() => { const d = I.gx - I.zero; return clamp(sign(d) * Math.max(0, Math.abs(d) - 0.025) / 0.40, -1, 1); })() : 0;
 +    const tl = I.tiltLive() && !(I.hand() && I.zeroT > 0) ? (() => { const d = I.gx - I.zero; return clamp(sign(d) * Math.max(0, Math.abs(d) - (I.hand() ? 0.07 : 0.025)) / 0.40, -1, 1); })() : 0;          // (in the hand: 4 degrees either way is still straight)
-+    // (the finger's own start is carried along behind it past full lock, so that coming back turns the other way at once)
-+    if (I.drag && I.hand()) { const L = Math.min(View.w || innerWidth, (View.h || innerHeight) * 1.4, 900) * 0.2, d = I.drag.x - I.drag.x0; if (Math.abs(d) > L) I.drag.x0 = I.drag.x - sign(d) * L; }
++    if (I.drag && I.hand() && I.tiltLive()) I.drag.x0 = I.drag.x;          // (steering by tilt: the finger has only up and down)
      if (I.drag) { t = clamp((I.drag.x - I.drag.x0) / (Math.min(View.w || innerWidth, (View.h || innerHeight) * 1.4, 900) * 0.2), -1, 1); if (fb) t = sign(t) * Math.max(0, Math.abs(t) - 0.04) / 0.96; t = clamp(t + tl, -1, 1); I.mode = 'touch'; }
      else if (I.xr) { t = I.xr.steer; I.mode = 'xr'; }                     // (in a headset: the head leaned or tipped to the side, 21_xr.js)
      else if (I.tiltLive()) { t = tl; I.mode = 'tilt'; }
-@@ -173,7 +187,8 @@ const Input = (() => {
+@@ -173,7 +188,8 @@ const Input = (() => {
      let f = I.fa/*native{*/ + (I.pad?.fa || 0)/*}native*/;
      if (I.xr) f += I.xr.fa;                                              // (in a headset: the head over the tips or back over the tails)
      if (!I.drag && !I.xr && I.faTilt()) f += tiltFa();                 // (steering by tilt: the phone tipped forward or back, Variants 'tilt')
 -    if (I.drag && I.drag.y0 != null) { const L = Math.min(View.w || innerWidth, (View.h || innerHeight) * 1.4, 900) * 0.2, dy = clamp((I.drag.y0 - I.drag.y) / L, -1, 1); f += sign(dy) * Math.max(0, Math.abs(dy) - 0.08) / 0.92; }
-+    if (I.hand()) f = I.script != null ? 0 : -smooth(0.80, 1, Math.abs(t));
++    if (I.hand()) { if (I.drag && I.drag.y0 != null) { const L = Math.min(View.w || innerWidth, (View.h || innerHeight) * 1.4, 900) * 0.2; f += I.dull((I.drag.x - I.drag.x0) / L, (I.drag.y0 - I.drag.y) / L); } }
 +    else if (I.drag && I.drag.y0 != null) { const L = Math.min(View.w || innerWidth, (View.h || innerHeight) * 1.4, 900) * 0.2, dy = clamp((I.drag.y0 - I.drag.y) / L, -1, 1); f += sign(dy) * Math.max(0, Math.abs(dy) - 0.08) / 0.92; }
      I.faT = clamp(I.faScript != null ? I.faScript : f, -1, 1);
    };
    return I;
-@@ -233,6 +248,16 @@ const Game = (() => {
+@@ -233,6 +249,16 @@ const Game = (() => {
      charge: 0, tuckIn: 0, airK: 0, dp: 0, leg: 0,
    };
    // (the physics' own book-keeping for the moves; set whenever the skier is put somewhere)
@@ -375,7 +379,7 @@ index b9a2776..3ed1fd9 100644
    const still = () => { S.charge = S.tuckIn = S.airK = S.dp = S.leg = 0; S.betaV = 0; S.bite = GRAV; S.jOn = false; S.jT = 0; S.jLock = true; S.edge = 0; S.popT = -1; S.popV = 0; S.lift = false; S.dpGo = 0; S.bPush = 0; S.owe = 0; S.load = GRAV; S.airT = 0; S.landV = 0; S.off = 0; S.hdOff = 0; S.pdep = 0; S.aDrag = 0; S.wash = 0; S.mogR = 0; S.mogT = 9; S.mogF = 9; S.mogG = 0; S.mogA = 0; S.mogS = 0; S.aMog = 0; };
    still();
    // the chase camera when the picture is wide (the way the game is meant to be held): how low the skier sits in the frame, lens, distance, height
-@@ -1645,7 +1670,7 @@ const Game = (() => {
+@@ -1645,7 +1671,7 @@ const Game = (() => {
        // (a boulder or a mound of packed snow beside the run is, to the body, only a low swell: Course.rockCap, while the physics and the
        // forecast of the flight ask. The skis and legs below still follow the snow as it is drawn)
        Course.rockCap = ROCK_CAP;
@@ -621,7 +625,7 @@ index 61e3aae..8f6cac7 100644
      // trunks going by: when the skier comes to a new row of tree cells, the nearest trunk on either side of that row is given its moment,
      // timed for the instant it draws level
 diff --git a/src/19_ui.js b/src/19_ui.js
-index 7395609..102c26d 100644
+index 7395609..a5cbde1 100644
 --- a/src/19_ui.js
 +++ b/src/19_ui.js
 @@ -86,7 +86,7 @@ const UI = (() => {
@@ -645,15 +649,6 @@ index 7395609..102c26d 100644
      el.app.style.setProperty('--cw', V.w + 'px'); el.app.style.setProperty('--ch', V.h + 'px');
      // (inside a frame, as on claude.ai, the phone's tilt is refused: there the finger is the only way, so the title says only that)
      let framed = !!(self.COLD_SMOKE && self.COLD_SMOKE.noTilt); try { framed = framed || window.self !== window.top; } catch (e) { framed = true; }      // (no tilt in a frame, nor in the 小红书 小工具 container)
-@@ -212,7 +212,7 @@ const UI = (() => {
-     const act = cta.querySelector('.act'); if (act) { const r = act.getBoundingClientRect(); el.app.style.setProperty('--actw', Math.round(el.app.classList.contains('rot') ? r.height : r.width) + 'px'); }
-   }
-   // (the title's line of controls, and the controls page: with fore/aft on (Variants 'fa' b) up and down are the shovels and the tails, the tuck is Shift)
--  const faOn = () => typeof Variants !== 'undefined' && Variants.val.fa === 'b';
-+  const faOn = () => typeof Variants !== 'undefined' && Variants.val.fa === 'b' && !U.hh;          // (in the hand up and down are not used: Input.hand)
-   function howText() {
-     const hh = U.hh, framed = U.framed, fa = faOn(); el.app.classList.toggle('fa', fa);
-     /*native{*/if (self.COLD_SMOKE?.spatial) { el.how.textContent = T('选择沉浸模式，或按手柄 Y 进入 · A 出发 / 起跳 · RT 加速') + ' · ' + T('LB / RB 换视角 · X 拍照'); return; }
 @@ -221,8 +221,8 @@ const UI = (() => {
        return;
      }
@@ -721,6 +716,15 @@ index 7395609..102c26d 100644
      const fsOK = !U.hh && fsAvail(), full = !!document.fullscreenElement;
      el.oFs.hidden = !fsOK; el.oFs.classList.toggle('on', full); el.oFs.textContent = T(full ? '退出全屏' : '全屏');
      if (el.oLang) el.oLang.textContent = EN() ? '中文' : 'English';
+@@ -1094,7 +1100,7 @@ const UI = (() => {
+     const px = clamp(d.x - d.x0, -L, L) * R, py = faOn() ? clamp(d.y - d.y0, -L, L) * R : 0, len = Math.hypot(px, py);
+     dot.style.transform = 'translate(' + px.toFixed(1) + 'px, ' + py.toFixed(1) + 'px) scale(1.5)';
+     arm.style.transform = 'rotate(' + Math.atan2(py, px).toFixed(3) + 'rad) scaleX(' + len.toFixed(1) + ')';
+-    const up = py < -0.08 * 34, dn = py > 0.08 * 34;
++    const ft = Input.dull((d.x - d.x0) / L, (d.y0 - d.y) / L), up = ft > 0.02, dn = ft < -0.02;
+     if (up !== cr.up) { cr.up = up; ub.classList.toggle('on', up); } if (dn !== cr.dn) { cr.dn = dn; db.classList.toggle('on', dn); }
+   }
+   return U;
 diff --git a/src/92_rings.js b/src/92_rings.js
 index 184e225..e13db93 100644
 --- a/src/92_rings.js
@@ -905,7 +909,7 @@ index a4fe7f3..c41d166 100644
  // (interface) a run set down keeps its last picture on the canvas; when the frame changes shape meanwhile that picture is drawn once more to fit
  App.redraw = () => {
 diff --git a/template.html b/template.html
-index 5b9b01b..13bdef5 100644
+index 5b9b01b..a11a4ea 100644
 --- a/template.html
 +++ b/template.html
 @@ -332,6 +332,7 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
@@ -961,7 +965,7 @@ index 5b9b01b..13bdef5 100644
            <div class="keys dev-only"><b>T　X</b><span>换时间 · 换天气</span><b>Y</b><span>延时（一天快着走）</span><b>N</b><span>下一种路段</span><b>G　P</b><span>叫出动物 · 航班</span><b>R</b><span>换一座山</span><b>`</b><span>版本对比</span></div>
          </div>
 -        <div class="keys hand-only"><b>左手 左右推</b><span>转弯。屏幕上任意处按住都行，推得越远转得越急</span><b class="fa-only">左手 往上推</b><span class="fa-only">前压：转弯时板尾甩出去搓雪，用来减速</span><b class="fa-only">左手 往下推</b><span class="fa-only">后压：转弯时压刃，弯拐得更急、咬得更稳</span><b class="fa-only">斜着推</b><span class="fa-only">转弯和前压 / 后压一起</span><b>倾斜手机</b><span>像方向盘一样左右倾也能转弯，可以和左手一起用</span><b>跳</b><span>按住蓄力，松开起跳</span><b>加速</b><span>按住压低，慢的时候自动撑杖</span><b>机位</b><span>换视角</span><b>两指拖动</b><span>环顾四周</span></div>
-+        <div class="keys hand-only"><b>手指 左右推</b><span>转弯。屏幕上任意处按住都行，推得越远转得越急。上下不用管。推到底按住不放，会横过来减速停下</span><b class="fa-only">左手 往上推</b><span class="fa-only">前压：转弯时板尾甩出去搓雪，用来减速</span><b class="fa-only">左手 往下推</b><span class="fa-only">后压：转弯时压刃，弯拐得更急、咬得更稳</span><b class="fa-only">斜着推</b><span class="fa-only">转弯和前压 / 后压一起</span><b>倾斜手机</b><span>像方向盘一样左右倾来转弯。默认关，在「设置」里把「转弯」换成倾斜手机。觉得不正就点一下画面，当时的角度就算正</span><b>跳</b><span>按住蓄力，松开起跳</span><b>加速</b><span>按住压低，慢的时候自动撑杖</span><b>机位</b><span>换视角</span><b>两指拖动</b><span>环顾四周</span></div>
++        <div class="keys hand-only"><b>手指 左右推</b><span>转弯。屏幕上任意处按住都行，推得越远转得越急。推到底按住不放，会横过来减速停下</span><b class="fa-only">手指 往上推</b><span class="fa-only">前压：推得明显才算，转弯时板尾甩出去搓雪，用来减速</span><b class="fa-only">手指 往下推</b><span class="fa-only">后压：转弯时压刃，弯拐得更急、咬得更稳</span><b class="fa-only">斜着推</b><span class="fa-only">转弯和前压 / 后压一起</span><b>倾斜手机</b><span>像方向盘一样左右倾来转弯。默认关，在「设置」里把「转弯」换成倾斜手机。觉得不正就点一下画面，当时的角度就算正</span><b>跳</b><span>按住蓄力，松开起跳</span><b>加速</b><span>按住压低，慢的时候自动撑杖</span><b>机位</b><span>换视角</span><b>两指拖动</b><span>环顾四周</span></div>
          <p class="note desk-only">Shift + 字母 往回切换。</p>
          <p class="note">暂停菜单里点「拍照」：时间全部停住，界面收起，自由移动镜头取景，再按快门存图。</p></section>
 -      <section data-sec="opt"><h4>SETTINGS · 设置<kbd>M</kbd><kbd>F</kbd></h4><div class="chips opts"><button type="button" id="o-snd" aria-pressed="true">声音 开</button><button type="button" id="o-fs" aria-pressed="false">全屏</button><button type="button" id="o-lang" lang="en">English</button><button type="button" id="o-q">画质 自动</button></div>
