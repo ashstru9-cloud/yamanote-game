@@ -25,24 +25,32 @@ index 2ba1940..8d4a5b0 100644
      '还没滑过': 'Not yet', '今日之山': 'Today\'s mountain', 'say:今日之山': 'TODAY\'S MOUNTAIN', '最远': 'Farthest', '你今天在这座山上：': 'Your best here today: ', '今天还没在这座山上滑过': 'Not skied here yet today', '今日之山：从山顶一口气滑完前三段的平均速度，北京时间零点换山。每人只留最好的一次。': 'Today\'s mountain: average speed over its first three stretches, skied in one go from the top. The mountain changes at midnight Beijing time. Each skier keeps only their best.', '前三段': 'First three', '滑雪时长只算总榜，一直累计。': 'Time skied is all time only, and keeps adding up.', '飞行': 'Air', '今日之山 · 前三段': 'TODAY\'S MOUNTAIN · FIRST THREE', '今日之山 · 平均速度': 'Today\'s mountain · average speed',
      '转弯（按久了会切雪）': 'Turn (hold longer to carve)', '空格': 'Space', '跳，按住蓄力': 'Jump, hold to load up', '压低加速，慢的时候撑杖': 'Tuck for speed, pole when slow',
 diff --git a/src/03_course.js b/src/03_course.js
-index f1a6139..808c59b 100644
+index f1a6139..3176fed 100644
 --- a/src/03_course.js
 +++ b/src/03_course.js
-@@ -74,6 +74,13 @@ if (typeof Variants !== 'undefined') {
+@@ -74,6 +74,21 @@ if (typeof Variants !== 'undefined') {
  }
  // slope scale and how much further a run of ~30 s then reaches (pace: the test pilot's distance over 30 s against a, 2026-11-14)
  const SLOPE_K = { a: { k: 1, pace: 1 }, b: { k: 0.75, pace: 0.89 }, c: { k: 0.6, pace: 0.69 } };
 +// (yamanote) 神乐 (Kagura, Niigata): on that mountain alone the first kilometre is the real かぐらメインゲレンデ. Centre line from OpenStreetMap
 +// (ODbL); heights and the lean across it from the GSI 5 m DEM (国土地理院). y: metres below the top, u: the line across the fall line, t: cross slope; every 4 m
-+const KAGURA = { step: 4, L: 1000,
-+  y: [0.0,-0.6,-1.3,-2.1,-3.0,-4.0,-4.9,-5.8,-6.7,-7.6,-8.4,-9.2,-10.1,-10.9,-11.8,-12.6,-13.6,-14.5,-15.4,-16.4,-17.4,-18.4,-19.3,-20.3,-21.2,-22.0,-22.9,-23.7,-24.4,-25.2,-26.0,-26.7,-27.5,-28.4,-29.3,-30.2,-31.2,-32.2,-33.3,-34.4,-35.5,-36.7,-37.8,-39.0,-40.2,-41.4,-42.6,-43.8,-45.0,-46.3,-47.6,-48.9,-50.3,-51.8,-53.2,-54.7,-56.2,-57.7,-59.3,-60.8,-62.3,-63.8,-65.3,-66.7,-68.1,-69.5,-70.8,-72.2,-73.5,-74.9,-76.3,-77.7,-79.2,-80.7,-82.2,-83.8,-85.4,-86.9,-88.5,-90.0,-91.5,-92.9,-94.4,-95.7,-97.1,-98.4,-99.8,-101.1,-102.5,-104.0,-105.6,-107.2,-108.8,-110.5,-112.2,-113.9,-115.6,-117.4,-119.1,-120.8,-122.5,-124.2,-125.8,-127.5,-129.2,-130.9,-132.6,-134.3,-136.0,-137.7,-139.4,-141.0,-142.6,-144.2,-145.7,-147.3,-148.8,-150.4,-151.9,-153.4,-154.9,-156.4,-158.0,-159.5,-161.1,-162.6,-164.2,-165.8,-167.4,-169.0,-170.5,-172.0,-173.4,-174.8,-176.1,-177.3,-178.5,-179.7,-180.9,-182.0,-183.2,-184.3,-185.5,-186.6,-187.6,-188.5,-189.4,-190.2,-191.0,-191.8,-192.6,-193.5,-194.4,-195.3,-196.3,-197.3,-198.4,-199.4,-200.4,-201.4,-202.4,-203.3,-204.2,-205.2,-206.2,-207.2,-208.4,-209.5,-210.8,-212.1,-213.5,-215.0,-216.5,-218.0,-219.6,-221.2,-222.9,-224.7,-226.4,-228.3,-230.1,-232.0,-233.9,-235.8,-237.7,-239.6,-241.4,-243.2,-245.0,-246.7,-248.4,-250.0,-251.6,-253.1,-254.6,-256.1,-257.6,-259.1,-260.6,-262.1,-263.6,-265.0,-266.4,-267.6,-268.8,-269.9,-270.9,-271.8,-272.7,-273.5,-274.3,-275.0,-275.8,-276.5,-277.3,-278.0,-278.7,-279.4,-280.1,-280.7,-281.4,-282.0,-282.7,-283.3,-284.0,-284.6,-285.3,-285.9,-286.6,-287.2,-287.8,-288.3,-288.8,-289.3,-289.7,-290.1,-290.5,-290.9,-291.2,-291.5,-291.8,-292.0,-292.2,-292.4,-292.6,-292.8,-292.9,-293.0,-293.1,-293.2,-293.2],
-+  u: [6.3,7.6,9.1,10.7,12.4,14.2,16.1,18.1,20.1,22.2,24.3,26.3,28.4,30.5,32.5,34.5,36.5,38.5,40.5,42.4,44.3,46.2,48.0,49.8,51.6,53.4,55.1,56.8,58.4,60.1,61.7,63.4,65.0,66.5,68.1,69.7,71.2,72.8,74.3,75.8,77.3,78.7,80.1,81.5,82.7,83.9,85.0,86.0,86.9,87.7,88.3,88.9,89.3,89.6,89.8,89.9,89.8,89.7,89.5,89.2,88.9,88.5,88.1,87.6,87.0,86.4,85.8,85.2,84.5,83.8,83.1,82.3,81.6,80.8,80.0,79.1,78.2,77.3,76.4,75.4,74.4,73.3,72.2,71.1,70.0,68.8,67.6,66.4,65.1,63.9,62.6,61.3,60.0,58.7,57.4,56.1,54.8,53.5,52.2,50.9,49.6,48.3,47.0,45.7,44.4,43.1,41.8,40.5,39.2,37.9,36.6,35.3,33.9,32.6,31.2,29.8,28.3,26.9,25.4,23.8,22.2,20.6,18.9,17.2,15.5,13.7,11.9,10.2,8.4,6.6,4.9,3.2,1.5,-0.1,-1.7,-3.3,-4.8,-6.3,-7.8,-9.2,-10.6,-12.0,-13.4,-14.8,-16.2,-17.6,-19.0,-20.3,-21.7,-23.1,-24.4,-25.8,-27.2,-28.5,-29.9,-31.2,-32.5,-33.8,-35.1,-36.4,-37.6,-38.8,-40.0,-41.1,-42.2,-43.2,-44.2,-45.1,-46.0,-46.8,-47.6,-48.4,-49.1,-49.8,-50.5,-51.1,-51.7,-52.3,-52.9,-53.5,-54.0,-54.5,-55.0,-55.4,-55.8,-56.1,-56.3,-56.5,-56.7,-56.7,-56.7,-56.6,-56.5,-56.3,-56.0,-55.6,-55.3,-54.8,-54.4,-53.8,-53.3,-52.7,-52.1,-51.5,-50.9,-50.3,-49.6,-48.9,-48.2,-47.5,-46.8,-46.1,-45.3,-44.6,-43.8,-43.0,-42.2,-41.4,-40.6,-39.7,-38.9,-38.0,-37.1,-36.2,-35.3,-34.4,-33.4,-32.4,-31.4,-30.4,-29.3,-28.2,-27.1,-25.9,-24.6,-23.4,-22.1,-20.8,-19.4,-18.0,-16.7,-15.3,-13.9,-12.6,-11.3,-10.0,-8.8,-7.7,-6.6,-5.6,-4.8],
-+  t: [-0.134,-0.133,-0.132,-0.130,-0.127,-0.123,-0.119,-0.115,-0.110,-0.106,-0.101,-0.098,-0.095,-0.092,-0.090,-0.088,-0.086,-0.085,-0.083,-0.081,-0.079,-0.076,-0.073,-0.069,-0.066,-0.062,-0.059,-0.057,-0.055,-0.054,-0.054,-0.055,-0.057,-0.060,-0.064,-0.067,-0.071,-0.074,-0.077,-0.079,-0.079,-0.078,-0.076,-0.073,-0.068,-0.063,-0.056,-0.049,-0.041,-0.032,-0.022,-0.013,-0.002,0.008,0.019,0.029,0.038,0.047,0.053,0.058,0.062,0.064,0.064,0.063,0.061,0.058,0.054,0.051,0.047,0.044,0.041,0.039,0.037,0.036,0.035,0.035,0.036,0.037,0.039,0.041,0.043,0.044,0.045,0.046,0.046,0.047,0.048,0.049,0.051,0.052,0.054,0.055,0.056,0.057,0.057,0.057,0.057,0.058,0.059,0.061,0.064,0.067,0.071,0.075,0.079,0.083,0.086,0.089,0.091,0.092,0.094,0.094,0.095,0.094,0.093,0.092,0.090,0.088,0.085,0.083,0.080,0.077,0.075,0.072,0.069,0.065,0.062,0.059,0.056,0.052,0.049,0.046,0.043,0.039,0.035,0.032,0.028,0.024,0.021,0.019,0.017,0.015,0.014,0.012,0.012,0.011,0.011,0.010,0.010,0.009,0.008,0.007,0.004,0.000,-0.004,-0.009,-0.015,-0.020,-0.025,-0.028,-0.030,-0.031,-0.029,-0.025,-0.020,-0.014,-0.007,0.000,0.008,0.017,0.025,0.033,0.040,0.048,0.054,0.060,0.064,0.067,0.068,0.068,0.066,0.063,0.059,0.054,0.049,0.044,0.038,0.033,0.027,0.022,0.016,0.011,0.006,0.001,-0.004,-0.009,-0.014,-0.019,-0.025,-0.031,-0.037,-0.042,-0.047,-0.052,-0.055,-0.058,-0.060,-0.062,-0.063,-0.065,-0.066,-0.068,-0.070,-0.073,-0.075,-0.077,-0.078,-0.080,-0.081,-0.082,-0.084,-0.085,-0.087,-0.089,-0.090,-0.092,-0.093,-0.093,-0.093,-0.092,-0.091,-0.089,-0.086,-0.083,-0.080,-0.076,-0.072,-0.068,-0.064,-0.060,-0.056,-0.053,-0.050,-0.049,-0.049,-0.049,-0.050,-0.052,-0.055,-0.057,-0.059] };
++const KAGURA = { step: 4, L: 1452,
++  y: [0.0,-0.3,-0.7,-1.3,-2.0,-2.7,-3.6,-4.4,-5.3,-6.1,-6.9,-7.7,-8.7,-9.7,-10.6,-11.5,-12.4,-13.2,-14.1,-15.1,-16.1,-17.2,-18.4,-19.5,-20.6,-21.5,-22.4,-23.2,-24.0,-24.8,-25.6,-26.5,-27.4,-28.3,-29.2,-30.2,-31.2,-32.1,-33.1,-34.1,-35.1,-36.0,-36.9,-37.8,-38.5,-39.3,-40.0,-40.8,-41.5,-42.2,-43.0,-43.9,-44.8,-45.8,-46.8,-47.9,-49.0,-50.2,-51.3,-52.5,-53.7,-54.8,-56.0,-57.1,-58.3,-59.5,-60.7,-61.9,-63.2,-64.6,-66.0,-67.4,-68.9,-70.3,-71.9,-73.4,-74.9,-76.4,-77.9,-79.4,-80.9,-82.3,-83.7,-85.1,-86.4,-87.7,-89.0,-90.4,-91.8,-93.2,-94.7,-96.3,-97.8,-99.4,-101.0,-102.6,-104.1,-105.6,-107.1,-108.6,-109.9,-111.3,-112.6,-113.9,-115.2,-116.6,-118.0,-119.5,-121.1,-122.7,-124.4,-126.1,-127.8,-129.5,-131.3,-133.0,-134.7,-136.4,-138.1,-139.8,-141.4,-143.1,-144.8,-146.5,-148.2,-150.0,-151.7,-153.4,-155.0,-156.6,-158.2,-159.7,-161.3,-162.8,-164.4,-166.0,-167.5,-168.9,-170.4,-171.9,-173.4,-174.9,-176.5,-178.1,-179.7,-181.4,-183.0,-184.5,-186.1,-187.5,-189.0,-190.3,-191.6,-192.8,-194.0,-195.1,-196.2,-197.4,-198.6,-199.7,-200.9,-202.0,-203.0,-204.0,-204.8,-205.6,-206.3,-207.0,-207.8,-208.7,-209.6,-210.5,-211.6,-212.6,-213.7,-214.7,-215.8,-216.7,-217.7,-218.6,-219.5,-220.4,-221.4,-222.5,-223.6,-224.8,-226.1,-227.4,-228.8,-230.3,-231.8,-233.4,-235.0,-236.6,-238.3,-240.0,-241.8,-243.7,-245.6,-247.5,-249.4,-251.3,-253.2,-255.0,-256.9,-258.7,-260.4,-262.1,-263.8,-265.4,-266.9,-268.4,-269.8,-271.3,-272.8,-274.3,-275.8,-277.4,-278.9,-280.3,-281.7,-283.0,-284.1,-285.2,-286.2,-287.1,-287.9,-288.7,-289.5,-290.2,-291.0,-291.7,-292.4,-293.1,-293.9,-294.6,-295.3,-295.9,-296.6,-297.2,-297.8,-298.4,-299.1,-299.8,-300.4,-301.1,-301.8,-302.4,-303.0,-303.5,-304.0,-304.5,-304.9,-305.3,-305.7,-306.0,-306.3,-306.6,-306.9,-307.2,-307.4,-307.6,-307.7,-307.9,-308.0,-308.1,-308.1,-308.1,-308.1,-308.1,-308.0,-307.9,-307.7,-307.6,-307.4,-307.3,-307.3,-307.3,-307.3,-307.4,-307.5,-307.8,-308.0,-308.3,-308.6,-308.9,-309.3,-309.6,-309.9,-310.2,-310.5,-310.8,-311.1,-311.4,-311.7,-312.1,-312.6,-313.1,-313.6,-314.2,-314.8,-315.4,-316.0,-316.6,-317.2,-317.8,-318.4,-319.2,-320.2,-321.3,-322.6,-324.0,-325.4,-326.8,-328.3,-329.7,-331.2,-332.7,-334.1,-335.6,-336.9,-338.1,-339.1,-339.8,-340.2,-340.5,-340.7,-340.8,-340.9,-341.1,-341.3,-341.6,-341.9,-342.3,-342.8,-343.3,-343.8,-344.3,-344.9,-345.5,-346.1,-346.7,-347.4,-348.0,-348.6,-349.3,-349.9,-350.5,-351.1,-351.6,-352.2,-352.7,-353.2,-353.7,-354.0,-354.4,-354.6,-354.8,-355.0,-355.1,-355.1,-355.1,-355.1,-355.1],
++  u: [-73.5,-70.2,-66.8,-63.5,-60.1,-56.8,-53.4,-50.1,-46.7,-43.3,-40.0,-36.6,-33.3,-29.9,-26.6,-23.2,-19.8,-16.5,-13.1,-9.8,-6.5,-3.5,-0.6,2.1,4.7,7.1,9.5,11.8,14.0,16.2,18.3,20.3,22.3,24.3,26.3,28.3,30.3,32.2,34.1,36.0,37.8,39.6,41.4,43.1,44.8,46.4,48.0,49.7,51.3,52.8,54.4,56.0,57.6,59.1,60.7,62.3,63.8,65.4,66.9,68.4,69.9,71.3,72.6,73.9,75.1,76.1,77.0,77.7,78.4,78.8,79.2,79.3,79.4,79.4,79.3,79.1,78.8,78.4,78.0,77.6,77.1,76.5,76.0,75.3,74.7,74.0,73.3,72.6,71.9,71.1,70.4,69.6,68.8,68.0,67.1,66.2,65.3,64.3,63.3,62.2,61.1,59.9,58.7,57.5,56.3,55.0,53.8,52.5,51.2,49.9,48.6,47.3,46.0,44.7,43.4,42.1,40.8,39.5,38.2,36.9,35.6,34.3,33.0,31.7,30.4,29.1,27.8,26.5,25.2,23.9,22.5,21.2,19.9,18.5,17.2,15.7,14.3,12.8,11.2,9.6,7.9,6.1,4.2,2.3,0.4,-1.5,-3.4,-5.3,-7.1,-8.8,-10.5,-12.1,-13.6,-15.2,-16.6,-18.1,-19.5,-20.9,-22.3,-23.6,-25.0,-26.4,-27.7,-29.1,-30.5,-31.9,-33.2,-34.6,-36.0,-37.3,-38.7,-40.1,-41.4,-42.8,-44.1,-45.5,-46.8,-48.1,-49.4,-50.6,-51.8,-53.0,-54.1,-55.1,-56.1,-57.0,-57.8,-58.6,-59.4,-60.1,-60.8,-61.4,-62.1,-62.7,-63.3,-63.9,-64.5,-65.1,-65.6,-66.2,-66.7,-67.2,-67.6,-68.0,-68.3,-68.5,-68.7,-68.7,-68.7,-68.6,-68.4,-68.2,-67.9,-67.5,-67.0,-66.6,-66.1,-65.5,-65.0,-64.4,-63.7,-63.1,-62.5,-61.8,-61.1,-60.5,-59.8,-59.1,-58.4,-57.6,-56.9,-56.2,-55.4,-54.6,-53.8,-53.0,-52.1,-51.3,-50.4,-49.6,-48.7,-47.8,-46.9,-46.0,-45.1,-44.1,-43.2,-42.2,-41.1,-40.1,-38.9,-37.7,-36.5,-35.2,-33.9,-32.5,-31.1,-29.7,-28.3,-26.8,-25.4,-24.0,-22.8,-21.6,-20.6,-19.8,-19.2,-19.0,-19.1,-19.5,-20.5,-21.8,-23.6,-25.8,-28.4,-31.3,-34.0,-35.4,-32.4,-29.0,-25.7,-22.3,-19.0,-15.6,-12.3,-8.9,-5.6,-2.2,1.2,4.5,7.9,11.2,14.6,17.9,21.3,24.7,28.0,31.4,34.7,38.1,41.4,44.8,48.2,51.5,54.9,58.2,61.6,64.9,68.3,71.6,75.0,78.4,81.7,85.1,88.4,91.8,95.1,98.5,101.9,105.2,108.6,111.9,115.3,118.6,122.0,125.3,128.7,132.1,135.4,138.8,142.1,145.5,148.8,152.2,155.6,158.9,162.3,165.6,169.0,172.3,175.7,179.1,182.4,185.8,189.1,192.1,194.9,197.4,199.7,201.8,203.7,205.3,206.8,207.9,208.8,209.4,209.7,209.6,209.2,208.3,206.9,205.0,202.7,199.8],
++  t: [0.045,0.045,0.045,0.044,0.044,0.043,0.043,0.042,0.042,0.043,0.045,0.047,0.048,0.048,0.047,0.043,0.037,0.029,0.021,0.012,0.004,-0.002,-0.006,-0.008,-0.009,-0.007,-0.005,-0.003,-0.001,0.001,0.003,0.004,0.006,0.007,0.008,0.009,0.009,0.010,0.011,0.012,0.012,0.013,0.014,0.014,0.015,0.016,0.017,0.018,0.019,0.019,0.019,0.019,0.018,0.016,0.014,0.012,0.011,0.010,0.009,0.010,0.011,0.013,0.015,0.017,0.018,0.019,0.020,0.020,0.021,0.022,0.023,0.024,0.026,0.027,0.028,0.028,0.028,0.026,0.024,0.021,0.016,0.011,0.006,-0.001,-0.007,-0.014,-0.020,-0.026,-0.032,-0.037,-0.040,-0.043,-0.045,-0.046,-0.046,-0.045,-0.045,-0.044,-0.044,-0.044,-0.045,-0.047,-0.048,-0.050,-0.052,-0.054,-0.055,-0.057,-0.058,-0.059,-0.061,-0.062,-0.064,-0.065,-0.066,-0.066,-0.066,-0.065,-0.063,-0.060,-0.058,-0.055,-0.052,-0.049,-0.046,-0.043,-0.040,-0.037,-0.035,-0.034,-0.033,-0.033,-0.034,-0.037,-0.040,-0.044,-0.049,-0.054,-0.061,-0.069,-0.076,-0.084,-0.091,-0.096,-0.099,-0.099,-0.098,-0.095,-0.091,-0.086,-0.082,-0.078,-0.076,-0.075,-0.075,-0.075,-0.076,-0.076,-0.076,-0.075,-0.074,-0.071,-0.069,-0.066,-0.063,-0.061,-0.060,-0.060,-0.061,-0.064,-0.069,-0.074,-0.081,-0.087,-0.094,-0.099,-0.103,-0.105,-0.105,-0.103,-0.099,-0.094,-0.087,-0.079,-0.070,-0.061,-0.052,-0.044,-0.035,-0.027,-0.019,-0.012,-0.006,-0.001,0.004,0.007,0.009,0.010,0.010,0.010,0.009,0.009,0.010,0.011,0.012,0.014,0.016,0.018,0.020,0.022,0.023,0.024,0.024,0.024,0.023,0.021,0.018,0.014,0.009,0.004,-0.001,-0.005,-0.009,-0.013,-0.016,-0.019,-0.022,-0.025,-0.029,-0.032,-0.036,-0.039,-0.042,-0.045,-0.048,-0.051,-0.053,-0.055,-0.056,-0.057,-0.059,-0.059,-0.060,-0.060,-0.060,-0.060,-0.060,-0.059,-0.058,-0.057,-0.055,-0.054,-0.052,-0.049,-0.047,-0.044,-0.041,-0.039,-0.037,-0.036,-0.036,-0.036,-0.037,-0.039,-0.042,-0.044,-0.046,-0.047,-0.048,-0.048,-0.047,-0.045,-0.042,-0.038,-0.034,-0.030,-0.025,-0.021,-0.016,-0.010,-0.005,0.000,0.005,0.011,0.017,0.023,0.030,0.037,0.044,0.051,0.058,0.065,0.071,0.078,0.085,0.091,0.097,0.101,0.104,0.106,0.105,0.103,0.101,0.098,0.095,0.093,0.091,0.090,0.090,0.091,0.092,0.091,0.089,0.085,0.079,0.072,0.066,0.062,0.062,0.069,0.082,0.102,0.127,0.150,0.150,0.150,0.150,0.150,0.150,0.150,0.150,0.150,0.150,0.145,0.131,0.119,0.108,0.098,0.089,0.082,0.075,0.069,0.064,0.060,0.057,0.056,0.056,0.056,0.056,0.055,0.054,0.052,0.049,0.046,0.042,0.038,0.034,0.030,0.026,0.022,0.018,0.015,0.012,0.009],
++  lifts: {"F": {"s": [1460.7, 1434.2, 1378.9, 1280.2, 1217.9, 1177.4, 721.6, 626.5, 588.3, 533.4, 477.0, 418.7, 328.3, 298.3, 260.8, 198.8, 109.2, 48.9, -6.1], "u": [191.3, 188.3, 172.6, 195.3, 248.4, 289.6, 148.8, 117.5, 105.0, 86.9, 68.2, 49.0, 19.1, 9.2, -3.3, -23.8, -54.1, -68.6, -78.7]}, "G": {"s": [1179.1, 1179.0, 1180.4, 924.3, 863.8, 747.0, 687.7, 588.9, 562.5, 552.0], "u": [39.7, 51.7, 70.2, 45.3, 46.0, 47.5, 48.2, 49.5, 49.8, 49.9]}} };
++function kagLiftDist(x, s) {       // metres from (x, s) to the nearest chairlift line, in plan
++  let m = 1e9;
++  for (const k in KAGURA.lifts) { const L = KAGURA.lifts[k];
++    for (let i = 0; i + 1 < L.s.length; i++) { const as = L.s[i], au = L.u[i], bs = L.s[i + 1], bu = L.u[i + 1], ds = bs - as, du = bu - au, q = ds * ds + du * du;
++      const t = q > 0 ? Math.max(0, Math.min(1, ((s - as) * ds + (x - au) * du) / q)) : 0; m = Math.min(m, Math.hypot(s - as - t * ds, x - au - t * du)); } }
++  return m;
++}
 +function kagAt(a, s) { const f = Math.max(0, Math.min(KAGURA.L, s)) / KAGURA.step, i = Math.min(a.length - 2, Math.floor(f)), k = f - i; return a[i] + (a[i + 1] - a[i]) * k; }
  const HREF_SLOPE = 0.36;        // reference plane removed from heights before they go into float textures
  const TREE_CELL = 4.5;
  
-@@ -120,6 +127,7 @@ const Course = ((vn1, vn2, h2U) => {
+@@ -120,6 +135,7 @@ const Course = ((vn1, vn2, h2U) => {
      const mt = C.mountainBySeed ? C.mountainBySeed(C.seed) : null;
      C.style = (mt && mt.style) || 'hanyan';
      C.alpine = !!(mt && mt.alpine);
@@ -50,7 +58,7 @@ index f1a6139..808c59b 100644
      KEY = hashU(C.seed) ^ hashU(HOME); KZ = Math.imul(KEY, 0x9e3779b1);
      C.segs = []; FEATS.clear(); chunks.clear(); integ.clear(); rng = RNG(FIRST ^ KEY); planned = 0; lastTypes = []; deck = []; pairs = [];
      nearbyCells.fill(undefined);
-@@ -127,7 +135,7 @@ const Course = ((vn1, vn2, h2U) => {
+@@ -127,7 +143,7 @@ const Course = ((vn1, vn2, h2U) => {
      const tv = typeof Variants !== 'undefined' ? Variants.val : {};
      C.lv = TERR_LV[tv.tdiff] ? tv.tdiff : 'b'; LV = tv.terr === 'b' ? TERR_LV[C.lv] : null; C.rich = !!LV; C.isl = LV ? LV.isl : 1;
      trng = RNG((KEY ^ 0x7e4a11) + 131 * C.lv.charCodeAt(0));
@@ -59,7 +67,7 @@ index f1a6139..808c59b 100644
      C.jb = tv.jumps === 'b'; jrng = RNG((KEY ^ 0x51a7e3) + 977);
      planTo(4000);
      return C.seed;
-@@ -139,6 +147,7 @@ const Course = ((vn1, vn2, h2U) => {
+@@ -139,6 +155,7 @@ const Course = ((vn1, vn2, h2U) => {
      { id: 'hanyan', seed: HOME, zh: '寒烟山', en: 'Mount Cold Smoke', style: 'hanyan', alpine: false, released: true },
      { id: 'tianji', seed: 261126, zh: '天脊峰', en: 'Grand Crest', style: 'alpine', alpine: true, released: true },
      { id: 'danya', seed: 261127, zh: '丹崖谷', en: 'Red Rock Crest', style: 'redrock', alpine: true, released: true },
@@ -67,7 +75,16 @@ index f1a6139..808c59b 100644
    ];
    C.mountainBySeed = n => { const s = n == null ? C.seed : Math.floor(+n) || 0; return C.mountains.find(q => q.seed === s) || null; };
    C.mountainName = n => { const m = C.mountainBySeed(n); return m ? m.zh : ''; };
-@@ -605,11 +614,20 @@ const Course = ((vn1, vn2, h2U) => {
+@@ -595,7 +612,7 @@ const Course = ((vn1, vn2, h2U) => {
+     c = new Float32Array((CH + 1) * NF); const base64 = new Float64Array(CH + 1);
+     if (ci < 0) {   // above the start: a plain constant slope so there is something behind the camera
+       const p = paramsAt(0, _pp);
+-      for (let i = 0; i <= CH; i++) { const s = ci * CH + i, o = i * NF; base64[i] = -p.slope * s; c[o + F.cx] = C.route ? 0 : centre(0, p.mean); c[o + F.hw] = p.hw; c[o + F.dish] = p.dish; c[o + F.shoulder] = p.shoulder; c[o + F.gw] = p.gw; c[o + F.forest] = p.forest; c[o + F.powder] = p.powder; c[o + F.wall] = wallAt(Math.max(0, s)); c[o + F.rtail] = 0; }
++      for (let i = 0; i <= CH; i++) { const s = ci * CH + i, o = i * NF; base64[i] = -p.slope * s; c[o + F.cx] = C.kagura ? KAGURA.u[0] : C.route ? 0 : centre(0, p.mean); c[o + F.hw] = p.hw; c[o + F.dish] = p.dish; c[o + F.shoulder] = p.shoulder; c[o + F.gw] = p.gw; c[o + F.forest] = p.forest; c[o + F.powder] = p.powder; c[o + F.wall] = wallAt(Math.max(0, s)); c[o + F.rtail] = 0; }
+     } else {
+       let y = st.baseY, rph = st.rollPh, gph = st.gPh, cxI = st.cxI;
+       // how tall the valley's walls stand: worked out every 32 m, the metres between are filled in below
+@@ -605,14 +622,23 @@ const Course = ((vn1, vn2, h2U) => {
        for (let i = 0; i <= CH; i++) { const j = Math.min(CH / 32 - 1, i >> 5), f = (i - j * 32) / 32; c[i * NF + F.rtail] = T32[j] + (T32[j + 1] - T32[j]) * f; }
        for (let i = 0; i <= CH; i++) {
          const s = ci * CH + i, o = i * NF, p = paramsAt(s, _pp);
@@ -87,7 +104,153 @@ index f1a6139..808c59b 100644
 +        }
          if (C.route && p.enc > 0.3) { const k = clamp((headAt(s + 6) - headAt(s - 6)) / 12 * 75, -1, 1); c[o + F.bank] += -2.2 * k * smooth(0.3, 0.8, p.enc); }
          if (i < CH) {
-           const p2 = paramsAt(s + 0.5, _pp); if (LV) y -= p2.slope * pitchAt(s + 0.5); else y -= p2.slope; rph += TAU / p2.rollL; gph += TAU / (78 + 42 * p2.gU);
+-          const p2 = paramsAt(s + 0.5, _pp); if (LV) y -= p2.slope * pitchAt(s + 0.5); else y -= p2.slope; rph += TAU / p2.rollL; gph += TAU / (78 + 42 * p2.gU);
++          const p2 = paramsAt(s + 0.5, _pp), kf = C.kagura && s > KAGURA.L - 1 ? 0.12 + 0.88 * smooth(KAGURA.L, KAGURA.L + 320, s) : 1; if (LV) y -= kf * p2.slope * pitchAt(s + 0.5); else y -= kf * p2.slope; rph += TAU / p2.rollL; gph += TAU / (78 + 42 * p2.gU);
+           // (经典编排: the centre line is the heading summed metre by metre, eased in over the first 300 m from straight down)
+           if (C.route) cxI += Math.tan(clamp(headAt(s + 0.5), -0.9, 0.9)) * smooth(0, 300, s + 0.5);
+         }
+@@ -968,6 +994,8 @@ const Course = ((vn1, vn2, h2U) => {
+   // to. Over the last T metres before B the shapes ease from one into the other; the things that stand on the land (trees, jumps, rocks,
+   // stretches of run) change over at the middle of that, Bc. L is a whole number of 32 m feature buckets and of 4.5 m tree cells and dX of
+   // tree cells, so every one of those lands exactly on one of its own. Laps go on for ever (lap n: s - nL). C.loop = null: no loop
++  // (yamanote) 神乐: no trees under the chairlifts (a cleared lane some 9 m either side of the cable, as under a real lift)
++  { const _td = C.treeDensity; C.treeDensity = function (x, z) { const d = _td(x, z); if (!C.kagura || d <= 0) return d; const m = kagLiftDist(x, -z); return m < 16 ? d * smooth(9, 16, m) : d; }; }
+   C.loop = null;
+   const RAW = { at, height: C.height, bumps: C.bumps, mountain: C.mountain, offRun: C.offRun, treeDensity: C.treeDensity, rockAt: C.rockAt, rockHit: C.rockHit,
+     treeInCell: C.treeInCell, markers: C.markers, segAt, paramsAt, ways: C.ways, waysK: C.waysK, mogChan: C.mogChan, yawAt: C.yawAt };
+diff --git a/src/14e_lifts.js b/src/14e_lifts.js
+new file mode 100644
+index 0000000..c16c14f
+--- /dev/null
++++ b/src/14e_lifts.js
+@@ -0,0 +1,127 @@
++// ---------------------------------------------------------------- (yamanote) 神乐's chairlifts: towers, cables, chairs and the two stations
++// Only on the mountain 神乐 (Course.kagura). The lines are where OpenStreetMap has them (KAGURA.lifts in 03_course.js: s down the run, u
++// across, in the run's own frame), the towers stand on the game's snow. One static mesh in world space, built once per mountain, drawn with
++// the trees (same sun, same shadow map); render space = world - origin.
++const Lifts = (() => {
++  const L = { enabled: true, stats: { tris: 0, towers: 0, chairs: 0 } };
++  let gfx = null, pipe = null, pipeSh = null, vb = null, ib = null, n = 0, built = -1;
++  const COL = { tower: [0.42, 0.45, 0.48], arm: [0.30, 0.32, 0.35], cable: [0.10, 0.10, 0.11], chair: [0.16, 0.22, 0.34], seat: [0.20, 0.42, 0.70],
++    wall: [0.78, 0.76, 0.72], roof: [0.22, 0.36, 0.56], wheel: [0.55, 0.12, 0.10] };
++
++  function build() {
++    const V = [], I = [];
++    const quad = (a, b, c, d, nr, col) => { const v0 = V.length / 10; for (const p of [a, b, c, d]) V.push(p[0], p[1], p[2], nr[0], nr[1], nr[2], col[0], col[1], col[2], 1); I.push(v0, v0 + 1, v0 + 2, v0, v0 + 2, v0 + 3); };
++    // a box: centre c, three unit axes e0 e1 e2 (e1 roughly up), half sizes h
++    const box = (c, e0, e1, e2, h, col) => {
++      const P = (a, b, d) => [c[0] + e0[0] * a * h[0] + e1[0] * b * h[1] + e2[0] * d * h[2], c[1] + e0[1] * a * h[0] + e1[1] * b * h[1] + e2[1] * d * h[2], c[2] + e0[2] * a * h[0] + e1[2] * b * h[1] + e2[2] * d * h[2]];
++      const ng = v => [-v[0], -v[1], -v[2]];
++      quad(P(1, -1, -1), P(1, 1, -1), P(1, 1, 1), P(1, -1, 1), e0, col); quad(P(-1, -1, 1), P(-1, 1, 1), P(-1, 1, -1), P(-1, -1, -1), ng(e0), col);
++      quad(P(-1, 1, -1), P(-1, 1, 1), P(1, 1, 1), P(1, 1, -1), e1, col); quad(P(-1, -1, 1), P(-1, -1, -1), P(1, -1, -1), P(1, -1, 1), ng(e1), col);
++      quad(P(-1, -1, 1), P(1, -1, 1), P(1, 1, 1), P(-1, 1, 1), e2, col); quad(P(1, -1, -1), P(-1, -1, -1), P(-1, 1, -1), P(1, 1, -1), ng(e2), col);
++    };
++    const norm = v => { const l = Math.hypot(v[0], v[1], v[2]) || 1; return [v[0] / l, v[1] / l, v[2] / l]; };
++    const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
++    // a straight bar from a to b, r thick
++    const bar = (a, b, r, col) => {
++      const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], len = Math.hypot(d[0], d[1], d[2]); if (len < 1e-3) return;
++      const e2 = norm(d), up = Math.abs(e2[1]) > 0.9 ? [1, 0, 0] : [0, 1, 0], e0 = norm(cross(up, e2)), e1 = cross(e2, e0);
++      box([(a[0] + b[0]) / 2, (a[1] + b[1]) / 2, (a[2] + b[2]) / 2], e0, e1, e2, [r, r, len / 2], col);
++    };
++    const gy = (x, z) => Course.height(x, z, 0.5);
++    let towers = 0, chairs = 0;
++    for (const k in KAGURA.lifts) {
++      const Lf = KAGURA.lifts[k];
++      // the line's points in the world (x = u, z = -s), with the towers: the inner points, and more along any span over 75 m
++      const raw = Lf.s.map((s, i) => [Lf.u[i], -s]);
++      const pts = [raw[0]];
++      for (let i = 1; i < raw.length; i++) {
++        const a = raw[i - 1], b = raw[i], span = Math.hypot(b[0] - a[0], b[1] - a[1]), m = Math.max(1, Math.ceil(span / 75));
++        for (let j = 1; j <= m; j++) pts.push([a[0] + (b[0] - a[0]) * j / m, a[1] + (b[1] - a[1]) * j / m]);
++      }
++      // (points closer than 12 m are one: OSM keeps the station's own nodes)
++      const P = [pts[0]]; for (const p of pts.slice(1)) if (Math.hypot(p[0] - P[P.length - 1][0], p[1] - P[P.length - 1][1]) > 12) P.push(p);
++      if (P.length < 2) continue;
++      const N = P.length, top = [];
++      for (let i = 0; i < N; i++) {
++        const [x, z] = P[i], g = gy(x, z), st = i === 0 || i === N - 1;
++        const a = P[Math.max(0, i - 1)], b = P[Math.min(N - 1, i + 1)], d = norm([b[0] - a[0], 0, b[1] - a[1]]), side = [-d[2], 0, d[0]];
++        const h = st ? 5.2 : 8.5 + 2.5 * Math.sin(i * 1.7);
++        top.push([x, g + h, z, d, side]);
++        if (st) {
++          // the station: a hall over the bullwheel, the roof wider than its walls
++          box([x, g + 2.2, z], side, [0, 1, 0], d, [4.5, 2.6, 7.5], COL.wall);
++          box([x, g + 5.2, z], side, [0, 1, 0], d, [5.4, 0.35, 8.4], COL.roof);
++          box([x + d[0] * 6.5, g + h, z + d[2] * 6.5], side, [0, 1, 0], d, [2.6, 0.25, 2.6], COL.wheel);
++        } else {
++          towers++;
++          bar([x, g - 1, z], [x, g + h, z], 0.32, COL.tower);
++          bar([x - side[0] * 2.8, g + h, z - side[2] * 2.8], [x + side[0] * 2.8, g + h, z + side[2] * 2.8], 0.18, COL.arm);
++          for (const sg of [-1, 1]) box([x + side[0] * sg * 2.2, g + h - 0.25, z + side[2] * sg * 2.2], side, [0, 1, 0], d, [0.12, 0.2, 1.1], COL.arm);
++        }
++      }
++      // the two cables (up and down), sagging between towers, and the chairs hung from them every 22 m, facing down the line they ride
++      for (const sg of [-1, 1]) {
++        let carry = 0;
++        for (let i = 0; i + 1 < N; i++) {
++          const A = top[i], B = top[i + 1], ax = A[0] + A[4][0] * sg * 2.2, az = A[2] + A[4][2] * sg * 2.2, bx = B[0] + B[4][0] * sg * 2.2, bz = B[2] + B[4][2] * sg * 2.2;
++          const span = Math.hypot(bx - ax, bz - az), sag = 0.018 * span, M = 8;
++          const at = t => [ax + (bx - ax) * t, A[1] + (B[1] - A[1]) * t - 4 * sag * t * (1 - t), az + (bz - az) * t];
++          for (let j = 0; j < M; j++) bar(at(j / M), at((j + 1) / M), 0.035, COL.cable);
++          const d = norm([bx - ax, 0, bz - az]), side = [-d[2], 0, d[0]], face = sg > 0 ? d : [-d[0], 0, -d[2]];
++          for (let q = 22 - carry; q < span; q += 22) {
++            const c = at(q / span); chairs++;
++            bar(c, [c[0], c[1] - 2.3, c[2]], 0.04, COL.chair);
++            box([c[0] - face[0] * 0.15, c[1] - 2.45, c[2] - face[2] * 0.15], side, [0, 1, 0], face, [1.0, 0.06, 0.28], COL.seat);
++            box([c[0] - face[0] * 0.45, c[1] - 2.05, c[2] - face[2] * 0.45], side, [0, 1, 0], face, [1.0, 0.36, 0.05], COL.seat);
++            bar([c[0] - side[0] * 1.0, c[1] - 2.35, c[2] - side[2] * 1.0], [c[0] + side[0] * 1.0, c[1] - 2.35, c[2] + side[2] * 1.0], 0.03, COL.chair);
++            carry = span - q;
++          }
++          carry = (carry + 0) % 22;
++        }
++      }
++    }
++    L.stats.towers = towers; L.stats.chairs = chairs; L.stats.tris = I.length / 3;
++    return { V: new Float32Array(V), I: new Uint32Array(I) };
++  }
++
++  L.init = function (g) {
++    gfx = g;
++    const mesh = { attrs: [['pos', 'vec3f'], ['nrm', 'vec3f'], ['col', 'vec4f']] };
++    pipe = gfx.pipeline({
++      name: 'liftMesh', lib: [SL.common, SL.hash, SL.fog, SL.shadow, SL.tonemap], buffers: [mesh], cull: 'none',
++      varyings: { wp: 'vec3f', nrm: 'vec3f', col: 'vec4f' }, uniforms: { off: 'vec4f' }, textures: { tShadow: 'shadow', tSky: '2d' },
++      vs: `fn vert(a: VIn) -> VOut { var v: VOut; let wp: vec3f = a.pos + M.off.xyz; v.wp = wp; v.nrm = a.nrm; v.col = a.col; v.clip = U.viewProj * vec4f(wp, 1.0); return v; }`,
++      fs: `fn frag(v: VOut) -> FOut { var o: FOut;
++        let toC: vec3f = U.camPos.xyz - v.wp; let V: vec3f = normalize(toC);
++        var N: vec3f = normalize(v.nrm); if (dot(N, V) < 0.0) { N = -N; }
++        let L: vec3f = U.sunDir.xyz; let sh: f32 = shadowAt(v.wp + N * 0.05, 0.002);
++        // (snow lies on whatever faces the sky)
++        let snowy: f32 = smoothstep(0.75, 0.95, N.y);
++        let alb: vec3f = mix(v.col.rgb, vec3f(0.88, 0.90, 0.94), snowy);
++        let amb: vec3f = U.ambSky.rgb * (0.5 + 0.5 * N.y) + U.ambGnd.rgb * (0.5 - 0.5 * N.y) * 1.25 + twiLight(N);
++        var col: vec3f = alb * (U.sunCol.rgb * (saturate(dot(N, L)) * sh) + amb);
++        col = applyFog(col, v.wp);
++        o.color = vec4f(col, 1.0); return o; }`,
++    });
++    pipeSh = gfx.pipeline({
++      name: 'liftShadow', lib: [SL.common], buffers: [mesh], varyings: {}, uniforms: { off: 'vec4f' }, textures: {}, colorFormat: null, cull: 'none', depthBias: 2, depthBiasSlope: 2.5,
++      vs: `fn vert(a: VIn) -> VOut { var v: VOut; v.clip = U.shadowVP * vec4f(a.pos + M.off.xyz, 1.0); return v; }`, fs: null,
++    });
++    L.pipes = [pipe, pipeSh];
++    if (typeof App !== 'undefined' && App.onMountain) App.onMountain.push(() => { built = -1; });
++  };
++  L.pipes = [];
++  function ready() {
++    if (!L.enabled || !gfx || typeof Course === 'undefined' || !Course.kagura) return false;
++    if (built !== Course.seed) {
++      built = Course.seed;
++      const m = build();
++      vb = gfx.buffer(m.V, 'vertex'); ib = gfx.buffer(m.I, 'index'); n = m.I.length;
++    }
++    return n > 0;
++  }
++  const off = () => { const o = Render.origin; return [-o[0], -o[1], -o[2], 0]; };
++  L.draw = function (R) { if (!ready()) return; gfx.draw(pipe, { u: { off: off() }, tex: { tShadow: R.shadowTex, tSky: Sky.lut }, vb: [vb], ib, count: n }); };
++  L.drawShadow = function () { if (!ready()) return; gfx.draw(pipeSh, { u: { off: off() }, vb: [vb], ib, count: n }); };
++  return L;
++})();
 diff --git a/src/18_sound.js b/src/18_sound.js
 index 61e3aae..9dacf87 100644
 --- a/src/18_sound.js
@@ -164,6 +327,46 @@ index 7395609..da0d049 100644
      const fsOK = !U.hh && fsAvail(), full = !!document.fullscreenElement;
      el.oFs.hidden = !fsOK; el.oFs.classList.toggle('on', full); el.oFs.textContent = T(full ? '退出全屏' : '全屏');
      if (el.oLang) el.oLang.textContent = EN() ? '中文' : 'English';
+diff --git a/src/99_main.js b/src/99_main.js
+index a4fe7f3..351e8a6 100644
+--- a/src/99_main.js
++++ b/src/99_main.js
+@@ -77,7 +77,7 @@ async function boot(stage) {
+   const own = async () => {
+     await step(0.36, '立起天空');
+     Render.init(gfx, canvas); Sky.init(gfx); Terrain.init(gfx); Post.init(gfx);
+-    const skier = () => Skier.init(gfx), trees = () => { const t0 = performance.now(); Trees.init(gfx, hit && hit.trees, !!got); if (got) { got.trees = Trees.meshData; Trees.meshData = null; } Gates.init(gfx); if (typeof Cliffs !== 'undefined') Cliffs.init(gfx); if (DEV) console.log('trees', Math.round(performance.now() - t0) + 'ms', 'build ' + Math.round(TreeModel.buildMs) + 'ms', Math.round(Trees.stats.tris) + ' tris'); };
++    const skier = () => Skier.init(gfx), trees = () => { const t0 = performance.now(); Trees.init(gfx, hit && hit.trees, !!got); if (got) { got.trees = Trees.meshData; Trees.meshData = null; } Gates.init(gfx); Lifts.init(gfx); if (typeof Cliffs !== 'undefined') Cliffs.init(gfx); if (DEV) console.log('trees', Math.round(performance.now() - t0) + 'ms', 'build ' + Math.round(TreeModel.buildMs) + 'ms', Math.round(Trees.stats.tris) + ' tris'); };
+     // (with the threads the skier is being carved in one of them: the trees are planted first, and the body is taken in after)
+     if (pre.skier) { await step(0.44, '种树'); trees(); Skier.adopt(await pre.skier); skier(); }
+     else { skier(); if (!lazy) { await step(0.40, '林子里有鹿'); makeDeer(gfx); } await step(0.44, '种树'); trees(); }
+@@ -110,14 +110,16 @@ async function boot(stage) {
+   Game.onStep = (S, H) => Spray.onStep(S, H, App.t - (Game.t - Game.stepT));
+   Render.passes.shadow.push(R => { if (App.skierRoot) Skier.drawShadow(); Deer.drawShadow(); Trees.drawShadow(); if (typeof Cliffs !== 'undefined') Cliffs.drawShadow(R); });
+   Render.passes.shadow.push(() => Gates.drawShadow());
++  Render.passes.shadow.push(() => Lifts.drawShadow());
+   Render.passes.pre.push(R => Spray.pre(R)); Render.passes.pre.push(() => Tracks.pre());
+   Render.passes.opaque.push(R => { if (App.skierRoot) Skier.draw(R.shadowTex, Sky.lut); Deer.draw(R.shadowTex, Sky.lut); Trees.draw(R); if (typeof Cliffs !== 'undefined') Cliffs.draw(R); });
+   Render.passes.opaque.push(R => Gates.draw(R));
++  Render.passes.opaque.push(R => Lifts.draw(R));
+   Render.passes.transparent.push(R => Clouds.draw(R)); Render.passes.transparent.push(R => Trees.drawGhost(R));
+   Render.passes.transparent.push(R => Gates.drawOver(R));
+   await step(0.70, '调光');
+   const pipes = [].concat(Sky.pipes, Terrain.pipes, Post.pipes, Skier.pipes, Deer.pipes || [], Trees.pipes, Spray.pipes, Grains.pipes, Dust.pipes, Nebula.pipes, Clouds.pipes, Shafts.pipes, Tracks.pipes, Wind.pipes);
+-  pipes.push(...Gates.pipes);
++  pipes.push(...Gates.pipes); pipes.push(...Lifts.pipes);
+   for (let i = 0; i < pipes.length; i++) { const p = pipes[i]; if (p.held) continue; if (gfx.finishPipelineAsync) await gfx.finishPipelineAsync(p); else gfx.finishPipeline(p); if (stage && !manual && i % 6 === 5) stage(0.70 + 0.16 * (i + 1) / pipes.length, null); }
+   await step(0.87, '铺雪');
+   fit();
+@@ -470,7 +472,7 @@ window.__ski = {
+   get m() { return { Sky, Render, Post, App, Terrain, Course, Spray, Game, Input, Skier, Tex, Dust, Nebula, Clouds, Trees, Shafts, Vista, Tracks, Sound, Atmo, Deer, View, Variants, Weather, Grains, Quality, SnowLook, XR, UI }; },
+ };
+ App.fit = fit;
+-window.__ski.gates = Gates;
++window.__ski.gates = Gates; window.__ski.lifts = Lifts;
+ addEventListener('resize', () => { if (typeof UI !== 'undefined' && UI.layout) UI.layout(); if (App.ready && !QS.get('w')) fit(); });
+ // (interface) a run set down keeps its last picture on the canvas; when the frame changes shape meanwhile that picture is drawn once more to fit
+ App.redraw = () => {
 diff --git a/template.html b/template.html
 index 5b9b01b..d049482 100644
 --- a/template.html
