@@ -89,15 +89,17 @@ def bake(name,parts,ends):
       if best is None or abs(al)<best[0]: best=(abs(al),np.interp(t,np.arange(len(sg)),sg),np.interp(t,np.arange(len(sg)),qU)+la,la,al)
     return best
   mk=[float(np.interp(m+B,np.arange(len(S)),S)) for m in marks]
-  return dict(name=name,L=float(Lr),s0=float(sg[0]),sg=sg,base=base,cx=qU,hw=qw,rel=rel,forest=fo,inv=inv,marks=mk,v=v,top=float(qy0[i0]),grade=g2,real=qy0,n0=n0)
+  return dict(name=name,L=float(Lr),s0=float(sg[0]),sg=sg,base=base,cx=qU,hw=qw,rel=rel,forest=fo,inv=inv,marks=mk,v=v,qx=qx,qy=qy,top=float(qy0[i0]),grade=g2,real=qy0,n0=n0)
 F1=geo(504305358);E1=geo(504305349);Fl=geo(92592834);I1=geo(504305352);F2=geo(504305357)
 n1=nodes(504305357).index(nodes(504305352)[-1]);n2=nodes(504305358).index(nodes(504305357)[-1])
 A=bake('f1',[([Fl[-1]]+F1,16,58),([F1[-1]]+E1[2:],12,19)],0)
 T=bake('top',[(I1,11,15),(F2[n1:],11,18),(F1[n2:],16,58),([F1[-1]]+E1[2:],12,19)],0)
+CN=geo(504305359);c0_=nodes(504305359).index(nodes(504305358)[-1])
+C=bake('full',[([Fl[-1]]+F1,16,58),(CN[c0_:],14,30)],0)
 if __name__=='__main__':
   import matplotlib;matplotlib.use('Agg');import matplotlib.pyplot as plt
   fig,ax=plt.subplots(2,2,figsize=(20,9))
-  for j,R in enumerate((A,T)):
+  for j,R in enumerate((A,C)):
     print(R['name'],'L',R['L'],'marks',np.round(R['marks']))
     print(' grade deg /100m',np.round(np.degrees(np.arctan(R['grade'][20::12])),1).tolist())
     print(' hw',np.round(R['hw'][20::12]).tolist());print(' cx',np.round(R['cx'][20::12]).tolist())

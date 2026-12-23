@@ -10,16 +10,23 @@ out="""// ---------------------------------------------------------------- (yama
 // pitch kept. Rows every 8 m of s from s0, columns every 8 m across (-168..168 from the middle of the run): rel = height over the middle
 // (2 cm), wood = share of trees (0..15). Made by snow/patch/kagura/*.py
 const KAGURA = {\n"""
-for R in (A,T):
+for R in (A,T,C):
   k=R['sg']>R['L'];g=R['grade'].copy();g[k]=np.clip(g[k],-.2,.045);g=gaussian_filter1d(g,1.5,mode='nearest');c=np.cumsum((g[:-1]+g[1:])/2*8);b=np.r_[0,-c];b-=b[int(np.argmin(abs(R['sg'])))]
   L_={}
   for n_,(w,kind) in lines.items():
+    if R is C and n_=='E': continue
     P=[]
     for p in geo(w):
       _,s,xe,la,al=R['inv'](p)
       if abs(al)<30 and abs(la)<400: P.append([round(float(xe),1),round(float(s),1)])
+    if R is C:          # the real line leaves the turned way for a while: towers put back in the long gap
+      D=[P[0]]
+      for q in P[1:]:
+        m=max(1,int(np.ceil(np.hypot(q[0]-D[-1][0],q[1]-D[-1][1])/85)));o=D[-1]
+        D+=[[round(o[0]+(q[0]-o[0])*j/m,1),round(o[1]+(q[1]-o[1])*j/m,1)] for j in range(1,m+1)]
+      P=D
     L_[n_]={'kind':kind,'p':P}
-    if R is A: print(n_,P[:3],P[-3:],len(P),len(geo(w)))
+    if R is not T: print(R['name'],n_,P,len(geo(w)))
   if R is T:
     a_,b_=np.array(E(36.8617676,138.7181807)),np.array(I1[0]);P=[]
     for t in np.linspace(0,1,10):
