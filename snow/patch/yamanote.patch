@@ -327,8 +327,61 @@ index 7395609..da0d049 100644
      const fsOK = !U.hh && fsAvail(), full = !!document.fullscreenElement;
      el.oFs.hidden = !fsOK; el.oFs.classList.toggle('on', full); el.oFs.textContent = T(full ? '退出全屏' : '全屏');
      if (el.oLang) el.oLang.textContent = EN() ? '中文' : 'English';
+diff --git a/src/19e_kagura.js b/src/19e_kagura.js
+new file mode 100644
+index 0000000..02dd007
+--- /dev/null
++++ b/src/19e_kagura.js
+@@ -0,0 +1,47 @@
++// ---------------------------------------------------------------- (yamanote) 神乐: how far down F1 you are, and the finish at its foot
++// On 神乐 only. A small pill at the top says how much of F1 is left; at the foot of the run (the bottom station of the 第1高速 lift,
++// KAGURA.L metres down) the run stops: the time, the top speed, and a button back up to the top.
++const KaguraRun = (() => {
++  const K = { done: false };
++  let pill = null, card = null, vmax = 0, wasRun = false;
++  const fmt = t => { const m = Math.floor(t / 60), s = t - m * 60; return m + ':' + (s < 10 ? '0' : '') + s.toFixed(1); };
++  function make() {
++    pill = document.createElement('div');
++    pill.style.cssText = 'position:fixed;z-index:60;left:50%;top:calc(env(safe-area-inset-top) + 14px);transform:translateX(-50%);padding:5px 12px;border-radius:14px;background:rgba(5,8,13,.38);color:#f4f7fb;font:500 13px -apple-system,"PingFang SC",sans-serif;letter-spacing:.04em;pointer-events:none;display:none;white-space:nowrap';
++    card = document.createElement('div');
++    card.style.cssText = 'position:fixed;z-index:9000;inset:0;display:none;align-items:center;justify-content:center;background:rgba(5,8,13,.55);color:#f4f7fb;font-family:-apple-system,"PingFang SC",sans-serif;text-align:center';
++    card.innerHTML = '<div><div style="font-size:13px;letter-spacing:.3em;opacity:.75">FINISH · 神乐 F1</div><div style="font-size:40px;font-weight:600;margin:10px 0 18px">到达终点</div>'
++      + '<div id="kgStat" style="font-size:17px;line-height:1.9"></div>'
++      + '<button id="kgTop" type="button" style="margin-top:26px;padding:12px 30px;border-radius:24px;border:1px solid #ffd08a;background:rgba(255,208,138,.15);color:#ffd08a;font-size:17px">回到山顶再滑一次</button></div>';
++    document.body.appendChild(pill); document.body.appendChild(card);
++    card.querySelector('#kgTop').addEventListener('click', e => { e.stopPropagation(); again(); });
++    for (const ev of ['pointerdown', 'pointerup', 'touchstart', 'touchend']) card.addEventListener(ev, e => e.stopPropagation());
++  }
++  function again() {
++    card.style.display = 'none'; K.done = false;
++    App.paused = false; if (Game.mode === 'hold') Game.mode = 'run';
++    try { UI.toTop(); } catch (e) { console.warn(e); }
++  }
++  function finish() {
++    K.done = true;
++    const t = UI.t0 ? (performance.now() - UI.t0) / 1000 : 0;
++    card.querySelector('#kgStat').innerHTML = '全长 ' + Math.round(KAGURA.L) + ' m · 落差 ' + Math.round(-KAGURA.y[KAGURA.y.length - 1]) + ' m<br>用时 ' + fmt(t) + '<br>最高时速 ' + Math.round(vmax * 3.6) + ' km/h';
++    card.style.display = 'flex'; pill.style.display = 'none';
++    Game.mode = 'hold'; App.paused = true;
++  }
++  function tick() {
++    if (!pill && document.body) make();
++    if (!pill) return;
++    const on = typeof Course !== 'undefined' && Course.kagura && UI.state === 'run';
++    if (!on) { pill.style.display = 'none'; if (card.style.display !== 'none' && UI.state !== 'run') { card.style.display = 'none'; K.done = false; } wasRun = false; return; }
++    if (!wasRun) { vmax = 0; K.done = false; wasRun = true; }
++    if (K.done) return;
++    const S = Game.s, s = -S.p[2], v = Math.hypot(S.v[0], S.v[1], S.v[2]); if (Game.mode === 'run') vmax = Math.max(vmax, v);
++    const left = Math.max(0, KAGURA.L - s);
++    pill.textContent = 'F1 还剩 ' + Math.round(left) + ' m';
++    pill.style.display = UI.paused ? 'none' : 'block';
++    if (s >= KAGURA.L && Game.mode === 'run') finish();
++  }
++  setInterval(tick, 150);
++  return K;
++})();
 diff --git a/src/99_main.js b/src/99_main.js
-index a4fe7f3..351e8a6 100644
+index a4fe7f3..7f11705 100644
 --- a/src/99_main.js
 +++ b/src/99_main.js
 @@ -77,7 +77,7 @@ async function boot(stage) {
@@ -363,7 +416,7 @@ index a4fe7f3..351e8a6 100644
  };
  App.fit = fit;
 -window.__ski.gates = Gates;
-+window.__ski.gates = Gates; window.__ski.lifts = Lifts;
++window.__ski.gates = Gates; window.__ski.lifts = Lifts; window.__ski.kagura = KaguraRun;
  addEventListener('resize', () => { if (typeof UI !== 'undefined' && UI.layout) UI.layout(); if (App.ready && !QS.get('w')) fit(); });
  // (interface) a run set down keeps its last picture on the canvas; when the frame changes shape meanwhile that picture is drawn once more to fit
  App.redraw = () => {
