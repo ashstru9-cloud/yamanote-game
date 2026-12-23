@@ -88,10 +88,55 @@ index f1a6139..808c59b 100644
          if (C.route && p.enc > 0.3) { const k = clamp((headAt(s + 6) - headAt(s - 6)) / 12 * 75, -1, 1); c[o + F.bank] += -2.2 * k * smooth(0.3, 0.8, p.enc); }
          if (i < CH) {
            const p2 = paramsAt(s + 0.5, _pp); if (LV) y -= p2.slope * pitchAt(s + 0.5); else y -= p2.slope; rph += TAU / p2.rollL; gph += TAU / (78 + 42 * p2.gU);
+diff --git a/src/18_sound.js b/src/18_sound.js
+index 61e3aae..9dacf87 100644
+--- a/src/18_sound.js
++++ b/src/18_sound.js
+@@ -167,7 +167,9 @@ const Sound = (() => {
+     for (let i = 0; i < 1025; i++) { const x = (i - 512) / 512 * 1.6, a = Math.abs(x); cv[i] = sign(x) * (a < 0.7 ? a : 0.7 + 0.29 * Math.tanh((a - 0.7) / 0.29)); }      // straight to 0.7, then bends over under 1
+     ceil.curve = cv; const pre = gain(1 / 1.6);
+     chain(bus, comp, out, pre, ceil, ctx.destination);
+-    const tap = name => { const g = gain((opt.solo && opt.solo !== name) || opt.off === name ? 0 : 1); g.connect(bus); return g; };       // (tests: solo one tap, or leave one out)
++    // (yamanote: 音乐和音效分开开关) the score goes through musG, every other tap through sfxG
++    const musG = gain(A.musOn ? 1 : 0), sfxG = gain(A.sfxOn ? 1 : 0); musG.connect(bus); sfxG.connect(bus); R.musG = musG; R.sfxG = sfxG;
++    const tap = name => { const g = gain((opt.solo && opt.solo !== name) || opt.off === name ? 0 : 1); g.connect(name === 'music' ? musG : sfxG); return g; };       // (tests: solo one tap, or leave one out)
+ 
+     // ---------------- wind
+     const wT = tap('wind'), pink = loop(M.pink, 1, 0.2), white = loop(M.white, 1, 0.4);
+@@ -373,11 +375,19 @@ const Sound = (() => {
+   // from a tap: browsers only let sound begin there
+   A.unlock = function () {
+     A.ensure(); if (!A.ctx) return; A.unlocked = true;
+-    try { if (navigator.audioSession) navigator.audioSession.type = 'playback'; } catch (e) { }
++    try { if (navigator.audioSession) navigator.audioSession.type = 'ambient'; } catch (e) { }      // (yamanote: 和手机里别的音乐一起放，不打断它)
+     A.refresh(0.5);
+   };
+   A.kick = function () { if (!A.rig || Game.s.dp !== undefined) return; const t = A.now(); A.rig.chirp(t + 0.06, 0.5, -0.25, 0.9); setTimeout(() => { if (A.rig) A.rig.chirp(A.now(), 0.42, 0.25, 1.0); }, 430); };      // pushing off: two strides (a start made with the poles is heard through its `pole` events instead)
+   A.setOn = function (on) { A.on = on; A.refresh(); };
++  // (yamanote) music and sound effects each on or off, kept on this device
++  const ls = (k, d) => { try { const v = localStorage.getItem(k); return v == null ? d : v === '1'; } catch (e) { return d; } };
++  A.musOn = ls('yamanote.mus', true); A.sfxOn = ls('yamanote.sfx', true);
++  A.setPart = function (which, on) {
++    if (which === 'mus') A.musOn = on; else A.sfxOn = on;
++    try { localStorage.setItem('yamanote.' + which, on ? '1' : '0'); } catch (e) { }
++    const g = A.rig && (which === 'mus' ? A.rig.musG : A.rig.sfxG); if (g) g.gain.setTargetAtTime(on ? 1 : 0, A.ctx.currentTime, 0.08);
++  };
+   A.now = () => A.ctx.currentTime + 0.012;
+   A.snapshot = function () {
+     const S = Game.s, c = Course.at(-S.p[2], A.pc), sg = Course.segAt(-S.p[2]), wd = Game.feel ? Game.feel.wind : null;
 diff --git a/src/19_ui.js b/src/19_ui.js
-index 7395609..33a3aa3 100644
+index 7395609..da0d049 100644
 --- a/src/19_ui.js
 +++ b/src/19_ui.js
+@@ -86,7 +86,7 @@ const UI = (() => {
+   U.init = function () {
+     el = { app: $('app'), veil: $('veil'), shade: $('shade'), load: $('load'), fill: $('load-fill'), stage: $('load-stage'), title: $('title'), go: $('go'), how: $('how'), hud: $('hud'),
+       seg: $('seg'), segEn: $('seg-en'), segCn: $('seg-cn'), hint: $('hint'), hintT: $('hint-t'), spd: $('spd'), tach: $('tach'), drop: $('drop'), snd: $('snd'), fs: $('fs'),
+-      bar: $('bar'), mn: $('mn'), menu: $('menu'), nav: $('menu').querySelector('nav'), pane: $('mpane'), mk: $('m-k'), mGo: $('m-go'), mTop: $('m-top'), mBack: $('m-back'), oSnd: $('o-snd'), oFs: $('o-fs'), oLang: $('o-lang'), oQ: $('o-q'),
++      bar: $('bar'), mn: $('mn'), menu: $('menu'), nav: $('menu').querySelector('nav'), pane: $('mpane'), mk: $('m-k'), mGo: $('m-go'), mTop: $('m-top'), mBack: $('m-back'), oSnd: $('o-snd'), oMus: $('o-mus'), oSfx: $('o-sfx'), oFs: $('o-fs'), oLang: $('o-lang'), oQ: $('o-q'),
+       time: $('sw-time'), kinds: $('sw-seg'), ev: $('sw-ev'), view: $('sw-view'), seed: $('sw-seed'), skied: $('sw-skied'), more: $('more'), drop2: $('drop2'), vw: $('vw'),
+       say: $('say'), sayK: $('say-k'), sayV: $('say-v'), cut: $('cut'), jump: $('jump'), tuck: $('tuck'), cross: $('cross'),
+       pause: $('pause'), pauseS: $('pause-s'), pauseT: $('pause-t'), steer: $('steer'), steerV: $('steer-v'), chg: $('chg'),
 @@ -462,7 +462,7 @@ const UI = (() => {
    }
    // 陡坡 · 28.4 s · 132 km/h ▲ · 飞行 38 m
@@ -101,8 +146,26 @@ index 7395609..33a3aa3 100644
    function splitLine(r) {
      const line = document.createElement('span'), add = (tag, cls, txt) => { const e = document.createElement(tag); if (cls) e.className = cls; if (txt) e.textContent = txt; line.appendChild(e); return e; };
      const fig = (lab, v, u) => { add('i', 'd', '·'); if (lab) add('em', 'k', lab); line.appendChild(document.createTextNode(v)); if (u) add('u', null, u); };
+@@ -553,7 +553,7 @@ const UI = (() => {
+       if (d.sec && (b.parentNode === el.nav || (U.mb && el.nav.contains(b)))) { show(d.sec); return; }
+       if (d.time) U.setTime(d.time); else if (d.seg) U.gotoKind(d.seg); else if (d.view) U.setView(d.view); else if (d.mtn) U.pickMountain(d.mtn); else if (d.new) U.newMountain(); else if (d.daily) U.daily();
+       else if ('animal' in d) { U.animal(d.animal); U.menu(false); } else if (d.plane) { U.plane(); U.menu(false); }
+-      else if (b === el.oSnd) U.sound(!Sound.on); else if (b === el.oFs) U.fullscreen(); else if (b === el.oLang) I18N.set(EN() ? 'zh' : 'en'); else if (b === el.oQ) { Quality.cycle(); paint(); }
++      else if (b === el.oSnd) U.sound(!Sound.on); else if (b === el.oMus) { Sound.setPart('mus', !Sound.musOn); paint(); } else if (b === el.oSfx) { Sound.setPart('sfx', !Sound.sfxOn); paint(); } else if (b === el.oFs) U.fullscreen(); else if (b === el.oLang) I18N.set(EN() ? 'zh' : 'en'); else if (b === el.oQ) { Quality.cycle(); paint(); }
+       else if (d.vn) { const V = varMod(); if (V) try { V.set(d.vn, d.vid); } catch (err) { console.warn(err); } paint(); }
+       else if (d.vreset) { const V = varMod(); if (V && V.reset) try { V.reset(); } catch (err) { console.warn(err); } paint(); }
+       else if (d.wx) U.setWeather(d.wx); else if (d.lapse) U.setLapse(+d.lapse);
+@@ -676,7 +676,7 @@ const UI = (() => {
+     const mt = typeof App.newMountain === 'function'; el.nav.querySelector('[data-sec="mt"]').hidden = !mt;
+     if (mt && el.seed) { const n = '#' + Course.seed; if (el.seed.textContent !== n) el.seed.textContent = n; }
+     paintDaily(); paintSkied();
+-    el.oSnd.textContent = T(Sound.on ? '声音 开' : '声音 关'); el.oSnd.classList.toggle('on', !!Sound.on); el.oSnd.setAttribute('aria-pressed', Sound.on ? 'true' : 'false');
++    el.oSnd.textContent = T(Sound.on ? '声音 开' : '声音 关'); el.oSnd.classList.toggle('on', !!Sound.on); el.oSnd.setAttribute('aria-pressed', Sound.on ? 'true' : 'false'); for (const [b, on, n] of [[el.oMus, Sound.musOn, '音乐'], [el.oSfx, Sound.sfxOn, '音效']]) if (b) { b.textContent = T(n + (on ? ' 开' : ' 关')); b.classList.toggle('on', !!on); b.setAttribute('aria-pressed', on ? 'true' : 'false'); }
+     const fsOK = !U.hh && fsAvail(), full = !!document.fullscreenElement;
+     el.oFs.hidden = !fsOK; el.oFs.classList.toggle('on', full); el.oFs.textContent = T(full ? '退出全屏' : '全屏');
+     if (el.oLang) el.oLang.textContent = EN() ? '中文' : 'English';
 diff --git a/template.html b/template.html
-index 5b9b01b..a90997b 100644
+index 5b9b01b..d049482 100644
 --- a/template.html
 +++ b/template.html
 @@ -332,6 +332,7 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
@@ -113,3 +176,21 @@ index 5b9b01b..a90997b 100644
  #cross i, #cross b { position: absolute; display: block; }
  #cross .h { left: 14px; top: 52px; width: 76px; height: 1px; background: rgba(244, 247, 251, .35); }
  #cross .v { left: 52px; top: 20px; width: 1px; height: 64px; background: rgba(244, 247, 251, .35); }
+@@ -671,7 +672,7 @@ body { background: var(--ink); color: var(--snow); overflow: hidden; overscroll-
+         <div class="keys hand-only"><b>左手 左右推</b><span>转弯。屏幕上任意处按住都行，推得越远转得越急</span><b class="fa-only">左手 往上推</b><span class="fa-only">前压：转弯时板尾甩出去搓雪，用来减速</span><b class="fa-only">左手 往下推</b><span class="fa-only">后压：转弯时压刃，弯拐得更急、咬得更稳</span><b class="fa-only">斜着推</b><span class="fa-only">转弯和前压 / 后压一起</span><b>倾斜手机</b><span>像方向盘一样左右倾也能转弯，可以和左手一起用</span><b>跳</b><span>按住蓄力，松开起跳</span><b>加速</b><span>按住压低，慢的时候自动撑杖</span><b>机位</b><span>换视角</span><b>两指拖动</b><span>环顾四周</span></div>
+         <p class="note desk-only">Shift + 字母 往回切换。</p>
+         <p class="note">暂停菜单里点「拍照」：时间全部停住，界面收起，自由移动镜头取景，再按快门存图。</p></section>
+-      <section data-sec="opt"><h4>SETTINGS · 设置<kbd>M</kbd><kbd>F</kbd></h4><div class="chips opts"><button type="button" id="o-snd" aria-pressed="true">声音 开</button><button type="button" id="o-fs" aria-pressed="false">全屏</button><button type="button" id="o-lang" lang="en">English</button><button type="button" id="o-q">画质 自动</button></div>
++      <section data-sec="opt"><h4>SETTINGS · 设置<kbd>M</kbd><kbd>F</kbd></h4><div class="chips opts"><button type="button" id="o-snd" aria-pressed="true">声音 开</button><button type="button" id="o-mus" aria-pressed="true">音乐 开</button><button type="button" id="o-sfx" aria-pressed="true">音效 开</button><button type="button" id="o-fs" aria-pressed="false">全屏</button><button type="button" id="o-lang" lang="en">English</button><button type="button" id="o-q">画质 自动</button></div>
+         <p class="note">画面和声音全部由代码实时生成，戴上耳机更好。</p><div class="gap"></div><h4>GEAR · 滑具</h4><div class="chips" id="sw-gear"><button type="button" data-gear="a">双板</button><button type="button" data-gear="b">单板</button></div></section>
+       <section class="dev-only" data-sec="vers"><div class="vhead"><h4>VERSIONS · 版本对比<kbd>`</kbd></h4><span class="note">给验收用，不是游戏的一部分 · 小圆点是推荐的版本</span><button type="button" class="pill vreset" id="sw-vreset" data-vreset="1">恢复推荐</button></div>
+         <div class="vgrid" id="sw-vrows"></div></section>
+@@ -713,7 +714,7 @@ if (typeof document === 'undefined' && typeof importScripts === 'function') {
+   add('https://fonts.googleapis.com/css2?family=Jost:wght@300;400;500&display=swap');
+   // (in English the lines set in Song are set in a light Latin serif instead: fetched always, a few kilobytes, so a switch of language has it ready)
+   add('https://fonts.googleapis.com/css2?family=Cormorant+Garamond:wght@300;500;700&display=swap');
+-  add('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;500;700&display=swap&text=' + encodeURIComponent('雪迹出发一个人，座山直往下开阔大坡陡树林起伏雪槽跳台深粉脊蘑菇日落继续滑天色与气视角路段偶遇换操作说明声音全屏回到顶版本对比设置晴小极光上午中傍晚黄昏黎夜固定随机最短长过渡种子不连着同秒场先是之后按这些数字自己改当前刻就新的重算菜单页过的寒烟三主了亮今从你侧保俯倒停关再准减分剖加励卡去友取名向图圈在地增处多头奖好始存完宽少尖尾局差平度引张录影径快慢戏成我或战截拖持指挑掉排提摄播放方旋时暂更有朋条来松板柱标档榜次正残每没沿流消游溪漏点片环用由画白瞰示称稿空穿站第等米纪线细终绕给绩缕罚群脚腾藏螺行读贴走越转轻边还远追退途速道部配里野钻闭降隐难面高'));
++  add('https://fonts.googleapis.com/css2?family=Noto+Serif+SC:wght@300;500;700&display=swap&text=' + encodeURIComponent('乐效神雪迹出发一个人，座山直往下开阔大坡陡树林起伏雪槽跳台深粉脊蘑菇日落继续滑天色与气视角路段偶遇换操作说明声音全屏回到顶版本对比设置晴小极光上午中傍晚黄昏黎夜固定随机最短长过渡种子不连着同秒场先是之后按这些数字自己改当前刻就新的重算菜单页过的寒烟三主了亮今从你侧保俯倒停关再准减分剖加励卡去友取名向图圈在地增处多头奖好始存完宽少尖尾局差平度引张录影径快慢戏成我或战截拖持指挑掉排提摄播放方旋时暂更有朋条来松板柱标档榜次正残每没沿流消游溪漏点片环用由画白瞰示称稿空穿站第等米纪线细终绕给绩缕罚群脚腾藏螺行读贴走越转轻边还远追退途速道部配里野钻闭降隐难面高'));
+ })();
+ /*__JS__*/
+ })();
